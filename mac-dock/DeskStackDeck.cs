@@ -25,10 +25,19 @@ namespace MacDock
         readonly Dictionary<DeskItem, object> rocks = new Dictionary<DeskItem, object>(); // ScalarKeyFrameAnimation
         readonly HashSet<DeskItem> rocking = new HashSet<DeskItem>();
 
+        // The cards are drawn and uploaded before the open motion starts; landing only has to show them.
+        void DeckBuild()
+        {
+            if (deck != null || Motion.Reduced || Cards == null) return;
+            try { deck = FanGpu.Take(); if (deck != null) BuildDeck(); }
+            catch (Exception e) { FanGpu.Fail(e); DeckStop(); }
+        }
+
         void DeckStart()
         {
-            if (Motion.Reduced || Cards == null) return;
-            try { deck = FanGpu.Take(); if (deck != null) { BuildDeck(); deckOn = true; } }
+            DeckBuild();
+            if (deck == null || Cards == null) return;
+            try { SyncDeck(); PlaceDeck(); deck.Show(DeckArea); deckOn = true; }
             catch (Exception e) { FanGpu.Fail(e); DeckStop(); }
         }
 
@@ -59,7 +68,6 @@ namespace MacDock
             }
             SyncDeck();
             PlaceDeck();
-            deck.Show(a);
         }
 
         // one picture per card the stack holds now

@@ -146,6 +146,7 @@ namespace MacDock
 
                 var box = Between(new RectangleF(cx - big / 2, p.Top + 4 * s, big, big), new RectangleF(left, p.Top + 6 * s, small, small), k);
                 Cover(g, m, box, Mix(18 * s, 12 * s, k), a);
+                S.AddHit(Rectangle.Round(box), MediaFeed.OpenPlaying);
                 if (note != null && k < 0.5f) S.Say(g, note, S.Caption, S.Gray((int)(a * (1 - 2 * k))), new RectangleF(left, p.Top + 8 * s + big, w, 18 * s), StringAlignment.Center);
                 float beside = left + small + 12 * s;
                 if (!morphing && m.Art != null) { CoverLayers(m.Art, (int)Math.Ceiling(big * S.PixelScale)); CornerLayers(); } // ready before the first tap
@@ -163,6 +164,7 @@ namespace MacDock
             {
                 float s = S.Ds, button = 32 * s;
                 TitleText(g, m, x, y, w - button - 8 * s, a);
+                S.AddHit(Rectangle.Round(new RectangleF(x, y, w - button - 8 * s, 43 * s)), MediaFeed.OpenPlaying);
                 LyricsButton(g, x + w - button / 2, y + 22 * s, a);
             }
 

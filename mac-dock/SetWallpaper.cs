@@ -527,26 +527,40 @@ namespace MacDock
             row.Sub = by;
         }
 
+        // One credit group is open at a time. All of them open at once made a page over 40,000 px tall, which Windows
+        // cannot lay out (the bottom turned black) and which is far too long to snapshot for smooth scrolling.
+        string openCredits = "";
+
+        void CreditGroup(string title, int count, Action<SetCard> fill)
+        {
+            if (count == 0) return;
+            bool open = openCredits == title;
+            SetRow row = Drill(NewCard(), RowSymbol.People, title, count + (count == 1 ? " credit" : " credits"), () => { openCredits = openCredits == title ? "" : title; RebuildWallpaper(); });
+            row.Down = open;
+            if (open) fill(NewCard());
+        }
+
         void WallpaperCreditsPage()
         {
-            foreach (var group in WpStore.All.GroupBy(p => p.Group == "day" ? "Time of day: " + p.Set : "Photo Stills").OrderByDescending(g => g.Key))
+            Head("Photographers and licences");
+            var daySets = WpStore.All.Where(p => p.Group == "day").Select(p => p.Set).Distinct().OrderBy(s => s).ToList(); // three groups: one list of all of them is too tall to scroll smoothly
+            foreach (var group in WpStore.All.GroupBy(p => p.Group == "day" ? "Time of day " + (daySets.IndexOf(p.Set) * 3 / daySets.Count + 1) + " of 3" : "Stills: " + (string.IsNullOrEmpty(p.Set) ? "Featured" : p.Set)).OrderByDescending(g => g.Key))
             {
-                Head(group.Key);
-                SetCard card = NewCard();
-                foreach (var p in group)
+                var photos = group.ToList();
+                CreditGroup(group.Key, photos.Count, card =>
                 {
-                    int m = Array.IndexOf(new[] { "dawn", "noon", "afternoon", "night" }, p.Moment);
-                    string name = m >= 0 ? Wallpapers.DayNames[m] : p.File.EndsWith("-dark.jpg") ? p.Title + " (dark)" : p.Title;
-                    CreditRow(card, name, p.By + "  ·  " + p.Licence, p.Page);
-                }
+                    foreach (var p in photos)
+                    {
+                        int m = Array.IndexOf(new[] { "dawn", "noon", "afternoon", "night" }, p.Moment);
+                        string name = m >= 0 ? p.Set + " " + Wallpapers.DayNames[m].ToLowerInvariant() : p.File.EndsWith("-dark.jpg") ? p.Title + " (dark)" : p.Title;
+                        CreditRow(card, name, p.By + "  ·  " + p.Licence, p.Page);
+                    }
+                });
             }
 
-            Head("Online gallery");
             string[] saved = WpPlace.OnlineFiles().Select(f => Path.ChangeExtension(f, ".txt")).Where(File.Exists).ToArray();
-            if (saved.Length == 0) Note("Nothing downloaded yet.");
-            else
+            CreditGroup("Online gallery", saved.Length, card =>
             {
-                SetCard card = NewCard();
                 foreach (string file in saved)
                 {
                     // title, "Photographer: x", "Licence: name address", "Source: address" (written by WpOnline.Download)
@@ -558,15 +572,11 @@ namespace MacDock
                     string page = l[3].Replace("Source: ", "");
                     CreditRow(card, l[0], l[1].Replace("Photographer: ", "") + "  ·  " + licence, page.StartsWith("https://") ? page : null);
                 }
-            }
+            });
+            if (saved.Length == 0) Note("Nothing downloaded from the online gallery yet.");
 
-            Head("Aerial videos");
             var clips = Aerial.All.FindAll(a => a.Now == Aerial.State.Ready);
-            if (clips.Count > 0)
-            {
-                SetCard card = NewCard();
-                foreach (var a in clips) CreditRow(card, a.Name, a.Source + "  ·  aerial video", null);
-            }
+            CreditGroup("Aerial videos", clips.Count, card => { foreach (var a in clips) CreditRow(card, a.Name, a.Source + "  ·  aerial video", null); });
             Note("Aerial videos belong to Apple, Amazon, Jetson Creative and Robin Fourcade.");
             Note("Preview pictures come from aerial-videos.netlify.app.");
 

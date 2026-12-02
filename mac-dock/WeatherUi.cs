@@ -138,7 +138,24 @@ namespace MacDock
             poll.Start();
         }
 
-        protected override void OnPaint(PaintEventArgs e) { Paint(e.Graphics, new RectangleF(0, 0, Width, Height)); }
+        PressFx fx;
+        PressFx Fx
+        {
+            get
+            {
+                if (fx == null)
+                {
+                    fx = new PressFx(this, p => button.Contains(Point.Round(p)) ? button : footer.Contains(Point.Round(p)) ? footer : (RectangleF?)null, Invalidate) { AlwaysHand = true };
+                    Disposed += (s, e) => fx.Dispose();
+                }
+                return fx;
+            }
+        }
+        protected override void OnMouseMove(MouseEventArgs e) { base.OnMouseMove(e); Fx.Move(e.Location); }
+        protected override void OnMouseDown(MouseEventArgs e) { base.OnMouseDown(e); if (e.Button == MouseButtons.Left) Fx.Down(e.Location); }
+        protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); Fx.Leave(); }
+
+        protected override void OnPaint(PaintEventArgs e) { Fx.Paint(e, ClientSize, g => Paint(g, new RectangleF(0, 0, Width, Height))); }
 
         new void Paint(Graphics g, RectangleF r)
         {
@@ -175,6 +192,7 @@ namespace MacDock
         protected override void OnMouseUp(MouseEventArgs e)
         {
             base.OnMouseUp(e);
+            Fx.Up();
             if (e.Button != MouseButtons.Left) return;
             if (button.Contains(e.Location) && !WeatherFeed.NetOn) { Close(); SettingsForm.ShowSettings("island-internet"); }
             else if (button.Contains(e.Location) || footer.Contains(e.Location)) { WeatherFeed.Poke(); Invalidate(); }

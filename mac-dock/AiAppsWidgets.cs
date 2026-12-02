@@ -152,9 +152,25 @@ namespace MacDock
                 g.DrawString(t, Typography.FontFor(f, t), b, r, sf);
         }
 
-        protected override void OnPaint(PaintEventArgs e)
+        PressFx fx;
+        PressFx Fx
         {
-            Graphics g = e.Graphics;
+            get
+            {
+                if (fx == null)
+                {
+                    fx = new PressFx(this, p => { foreach (var h in hits) if (h.Key.Contains(p)) return h.Key; return null; }, Invalidate) { AlwaysHand = true };
+                    Disposed += (s, e) => fx.Dispose();
+                }
+                return fx;
+            }
+        }
+        protected override void OnMouseDown(MouseEventArgs e) { base.OnMouseDown(e); if (e.Button == MouseButtons.Left) Fx.Down(e.Location); }
+
+        protected override void OnPaint(PaintEventArgs e) { Fx.Paint(e, ClientSize, Draw); }
+
+        void Draw(Graphics g)
+        {
             g.SmoothingMode = SmoothingMode.AntiAlias; g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
             g.Clear(Back);
             using (var p = Layered.RoundedRect(new RectangleF(0.5f, 0.5f, Width - 1, Height - 1), 18 * sc))
@@ -186,16 +202,18 @@ namespace MacDock
         protected override void OnMouseMove(MouseEventArgs e)
         {
             base.OnMouseMove(e);
+            Fx.Move(e.Location);
             AiEntry at = At(e.Location);
             if (at != hover) { hover = at; Cursor = at != null ? Cursors.Hand : Cursors.Default; Invalidate(); }
         }
 
-        protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); hover = null; Invalidate(); }
+        protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); Fx.Leave(); hover = null; Invalidate(); }
 
         // A tile opens its assistant; with something typed, it asks that assistant.
         protected override void OnMouseUp(MouseEventArgs e)
         {
             base.OnMouseUp(e);
+            Fx.Up();
             AiEntry at = At(e.Location);
             if (at != null && e.Button == MouseButtons.Left) Go(at, box.Text);
             else if (at != null && e.Button == MouseButtons.Right) { chosen = at; Cue(); Invalidate(); box.Focus(); } // right-click: choose who Enter asks

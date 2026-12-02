@@ -154,6 +154,48 @@ namespace MacDock
             return r.OrderByDescending(x => x.Connected).ThenBy(x => x.Name).ToList();
         }
 
+        // A phone has no speaker or keyboard services to switch on: it is the music source and this PC the speaker.
+        // The link stays up while the playback connection object is held.
+        static readonly Dictionary<ulong, Windows.Media.Audio.AudioPlaybackConnection> phones = new Dictionary<ulong, Windows.Media.Audio.AudioPlaybackConnection>();
+
+        static bool SetPhone(ref DEVICE_INFO d, bool connect)
+        {
+            lock (phones)
+            {
+                Windows.Media.Audio.AudioPlaybackConnection held;
+                if (phones.TryGetValue(d.Address, out held)) { held.Dispose(); phones.Remove(d.Address); }
+                foreach (string sv in new[] { "0000110a", "0000111f" }) // A2DP source, Handsfree audio gateway
+                {
+                    Guid g = new Guid(sv + "-0000-1000-8000-00805f9b34fb");
+                    uint off = connect ? 0u : BluetoothSetServiceState(IntPtr.Zero, ref d, ref g, 0);
+                    if (!connect) { Program.Log("BT phone " + sv + " off: " + off); continue; }
+                    BluetoothSetServiceState(IntPtr.Zero, ref d, ref g, 0);
+                    Program.Log("BT phone " + sv + " on: " + BluetoothSetServiceState(IntPtr.Zero, ref d, ref g, 1));
+                }
+                if (!connect) return true;
+                string address = d.Address.ToString("X12"), name = d.szName;
+                for (int attempt = 0; attempt < 5; attempt++) // the audio device appears a moment after the service is on
+                {
+                    var found = WinRt.Wait(Windows.Devices.Enumeration.DeviceInformation.FindAllAsync(Windows.Media.Audio.AudioPlaybackConnection.GetDeviceSelector()));
+                    var match = found.FirstOrDefault(x => x.Id.IndexOf(address, StringComparison.OrdinalIgnoreCase) >= 0) ?? found.FirstOrDefault(x => x.Name == name);
+                    if (match != null)
+                    {
+                        var c = Windows.Media.Audio.AudioPlaybackConnection.TryCreateFromId(match.Id);
+                        if (c == null) break;
+                        c.Start();
+                        var result = c.Open();
+                        Program.Log("BT phone audio: " + result.Status);
+                        if (result.Status != Windows.Media.Audio.AudioPlaybackConnectionOpenResultStatus.Success) { c.Dispose(); return false; }
+                        phones[d.Address] = c;
+                        return true;
+                    }
+                    System.Threading.Thread.Sleep(1000);
+                }
+                Program.Log("BT phone audio: no playback device for it");
+                return false;
+            }
+        }
+
         public static bool SetConnected(ulong address, bool connect)
         {
             try
@@ -162,6 +204,7 @@ namespace MacDock
                 {
                     if (dev.Address != address) continue;
                     DEVICE_INFO d = dev;
+                    if (((d.ulClassofDevice >> 8) & 0x1F) == 2) return SetPhone(ref d, connect); // major class: phone
                     foreach (string sv in Services)
                     {
                         Guid g = new Guid(sv + "-0000-1000-8000-00805f9b34fb");

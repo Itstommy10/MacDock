@@ -136,6 +136,7 @@ namespace MacDock
                 });
             }
             Toggle(c, "Show battery percentage", TopBar.BatteryPercentShown, v => TopBar.BatteryPercentShown = v);
+            if (Lenovo.IsLenovoPc) Toggle(c, "Lenovo shortcuts in the battery menu", Panels.LenovoShortcutsOn, v => Panels.LenovoShortcutsOn = v);
             Link(c, "Restore all", null, () => { BarLayout.RestoreAll(); BeginInvoke((Action)(() => BuildPage("menubar"))); });
             Note("Switch an item off to remove it from the menu bar.");
         }

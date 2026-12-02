@@ -17,7 +17,9 @@ namespace MacDock
         public double Hold;            // seconds the button stays down after lifting, to reposition the fingers and carry on
         double liftedAt;               // when fingers lifted during a held drag; 0 while they are down
         const double PixelsPerPad = 750;
-        public const double Quiet = 0.5;
+        public const double Quiet = 1.5;   // no reports at all for this long: the fingers are gone
+        const double Dropout = 0.25;       // a count that dips below three for less than this is jitter, not a lift
+        double Grace { get { return Math.Max(Hold, Dropout); } }
 
         readonly Action<bool> button;  // true: press, false: release
         readonly Action<int, int> move;
@@ -35,10 +37,10 @@ namespace MacDock
         {
             lock (gate)
             {
-                if (liftedAt > 0 ? now - liftedAt > Hold : now - lastAt > Quiet) Stop(false);
+                if (liftedAt > 0 ? now - liftedAt > Grace : now - lastAt > Quiet) Stop(false);
                 lastAt = now;
                 int n = f.Count;
-                if (down && Hold > 0 && n < 3)
+                if (down && n < 3 && (n > 0 || Hold > 0))
                 {
                     if (liftedAt == 0) liftedAt = now;
                     spent = false;
@@ -98,7 +100,7 @@ namespace MacDock
             lock (gate)
             {
                 if (!down) return;
-                if (liftedAt > 0 ? now - liftedAt > Hold : now - lastAt > Quiet) Stop(liftedAt == 0);
+                if (liftedAt > 0 ? now - liftedAt > Grace : now - lastAt > Quiet) Stop(liftedAt == 0);
             }
         }
 

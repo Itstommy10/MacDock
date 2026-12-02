@@ -488,6 +488,7 @@ namespace MacDock
             bool drawn = false;
             if (m != null && m.Art != null) try { Picture(g, m.Art, art, 18, true); drawn = true; } catch (Exception) { } // the picture can be replaced while it is read
             if (!drawn) { Fill(g, Faint, art, 18); CcGlyphs.Draw(g, "play", 260, 210, 5, Dim); }
+            if (m != null) OpenOn(hits, art, new RectangleF(28, 376, 464, 52));
             T(g, m == null ? "Not playing" : m.Title, 20, true, Ink, 28, 376, 464, 28, StringAlignment.Center);
             T(g, m == null ? "" : m.Artist, 15, false, Dim, 28, 406, 464, 22, StringAlignment.Center);
             T(g, m == null ? "" : m.Album ?? "", 12.5f, false, Dim, 28, 430, 464, 18, StringAlignment.Center);

@@ -42,7 +42,7 @@ namespace MacDock
 
         void ShelfDragCheck(DragEventArgs e)
         {
-            bool ok = Enabled && (ShelfOn || ImgCardsOn) && !draggingOut && e.Data.GetDataPresent(DataFormats.FileDrop)
+            bool ok = Enabled && (ShelfOn || ImgCardsOn) && (!draggingOut || PlusCfg.On("drag-share")) && e.Data.GetDataPresent(DataFormats.FileDrop)
                 && (e.AllowedEffect & (DragDropEffects.Copy | DragDropEffects.Link)) != 0;
             // The files are only referenced: report Copy (or Link) so the source never removes them.
             e.Effect = !ok ? DragDropEffects.None : (e.AllowedEffect & DragDropEffects.Copy) != 0 ? DragDropEffects.Copy : DragDropEffects.Link;

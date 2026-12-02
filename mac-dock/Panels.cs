@@ -71,7 +71,7 @@ namespace MacDock
                     case RowKind.Item: return Sc(Glyph != null ? 46 : Half ? 32 : 38);
                     case RowKind.Button: return Sc(32);
                     case RowKind.Slider: return Card ? 64 : 40;
-                    case RowKind.Tile: return 64;
+                    case RowKind.Tile: return Menu ? Sc(42) : 64;
                     case RowKind.Chip: return 30;
                     case RowKind.Media: return 138;
                     case RowKind.Round: return 64;
@@ -104,6 +104,8 @@ namespace MacDock
         }
         public static PanelRow At(PanelRow r, int x, int y, int w, int h) { r.Fixed = new Rectangle(x, y, w, h); return r; }
         public static PanelRow Separator() { return new PanelRow { Kind = RowKind.Separator }; }
+        public bool Menu; // native menu look (battery): a list row instead of a pill, a thin line instead of a new card
+        public static PanelRow MenuLine() { return new PanelRow { Kind = RowKind.Separator, Menu = true }; }
         public static PanelRow Tile(string title, string sub, string glyph, bool active, bool half, Action click)
         {
             return new PanelRow { Kind = RowKind.Tile, Text = title, Sub = sub, Glyph = glyph, Active = active, Anim = active ? 1 : 0, Half = half, Click = click };
@@ -228,6 +230,7 @@ namespace MacDock
             if (disposing)
             {
                 timer.Dispose();
+                if (tileFx != null) tileFx.Dispose();
                 if (vd != null) vd.Dispose();
                 fade.Dispose();
                 MediaDispose();
@@ -432,6 +435,8 @@ namespace MacDock
             {
                 PanelRow r = rows[i];
                 int colX = Gutter + PadX / 2;
+                // every status-bar menu is one macOS menu: thin lines between groups, list rows instead of pills
+                if (r.Kind == RowKind.Separator || r.Kind == RowKind.Tile) { r.Menu = true; r.Half = false; }
                 if (r.Kind == RowKind.Tile && r.Half)
                 {
                     r.Rect = new Rectangle(colX, Gutter + y, half, r.Height);
@@ -443,6 +448,12 @@ namespace MacDock
                     y += r.Height + TileGap;
                     continue;
                 }
+                if (r.Kind == RowKind.Separator && r.Menu)
+                {
+                    r.Rect = new Rectangle(colX, Gutter + y, panelWidth - PadX, Sx(11));
+                    y += Sx(11);
+                    continue;
+                }
                 if (r.Kind == RowKind.Separator)
                 {   // a separator ends one card and starts the next
                     cards.Add(new Rectangle(Gutter, Gutter + top, panelWidth, y + PadY - top));
@@ -452,7 +463,7 @@ namespace MacDock
                     continue;
                 }
                 r.Rect = new Rectangle(colX, Gutter + y, panelWidth - PadX, r.Height);
-                y += r.Height + (r.Kind == RowKind.Tile || (r.Kind == RowKind.Slider && r.Card) ? TileGap : 0);
+                y += r.Height + ((r.Kind == RowKind.Tile && !r.Menu) || (r.Kind == RowKind.Slider && r.Card) ? TileGap : 0);
             }
             panelHeight = y + PadY;
             cards.Add(new Rectangle(Gutter, Gutter + top, panelWidth, panelHeight - top));
@@ -677,6 +688,7 @@ namespace MacDock
             }
 
             r.Hits.Clear();
+            if (m != null) r.Hits.Add(new KeyValuePair<Rectangle, Action>(new Rectangle(rc.Left + 18, rc.Top + 16, rc.Width - 36, 44), () => { BeginClose(); MediaFeed.OpenPlaying(); }));
             float by = rc.Bottom - 34, cx = rc.Left + rc.Width / 2f;
             bool playing = m != null && m.Playing;
             CcGlyphs.Draw(g, "backward", cx - 42, by, 1f, fg);
@@ -812,6 +824,7 @@ namespace MacDock
                         PanelRow r = rows[i];
                         Rectangle rc = r.Rect;
                         bool hot = i == hover && r.Interactive;
+                        if (hot && (r.Kind == RowKind.Title || r.Kind == RowKind.Info || (r.Click != null && (r.Kind == RowKind.Big || r.Kind == RowKind.Custom)))) FillRound(g, rc, Sx(7), hoverFill); // switch rows too
 
                         switch (r.Kind)
                         {
@@ -822,6 +835,7 @@ namespace MacDock
                                     r.ToggleRect = new Rectangle(rc.Right - 50, rc.Top + (rc.Height - 24) / 2, 42, 24);
                                     DrawSwitch(g, r.ToggleRect, r.Toggle.Value, light);
                                 }
+                                if (r.Menu) g.DrawString(r.Sub ?? "", body, mutedBrush, new Rectangle(rc.Left + 6, rc.Top, rc.Width - 12, rc.Height), right);
                                 break;
 
                             case RowKind.Big:
@@ -858,7 +872,7 @@ namespace MacDock
                                 break;
 
                             case RowKind.Item:
-                                if (hot) FillRound(g, rc, rc.Height / 2f, hoverFill);
+                                if (hot) FillRound(g, rc, Sx(7), hoverFill);
                                 if (r.Checked) DrawCheck(g, rc.Left + 16, rc.Top + rc.Height / 2f, text);
                                 // The right-hand text takes the width it needs (up to 55%); the name gets the rest.
                                 int subW = TextWidth(g, r.Sub, small, (rc.Width - 30) * 55 / 100);
@@ -868,7 +882,7 @@ namespace MacDock
                                 break;
 
                             case RowKind.Button:
-                                if (hot) FillRound(g, rc, rc.Height / 2f, hoverFill);
+                                if (hot) FillRound(g, rc, Sx(7), hoverFill);
                                 g.DrawString(r.Text, body, textBrush, new Rectangle(rc.Left + 10, rc.Top, rc.Width - 20, rc.Height), left);
                                 break;
 
@@ -881,19 +895,25 @@ namespace MacDock
                                 break;
 
                             case RowKind.Event:
-                                if (hot) FillRound(g, rc, Sx(10), hoverFill);
+                                if (hot) FillRound(g, rc, Sx(7), hoverFill);
                                 DrawEvent(g, r, text, muted);
                                 break;
 
                             case RowKind.Slider:
+                                if (hot && !r.Off) FillRound(g, rc, Sx(7), hoverFill); // the same fill as every menu row
                                 DrawSlider(g, r, accent, light);
                                 break;
 
                             case RowKind.Tile:
-                                DrawTile(g, r, light);
+                                if (r.Menu) DrawMenuRow(g, r, light, hot);
+                                else DrawTile(g, r, light, hot);
                                 break;
 
-                            default: break; // a separator is the gap between two cards
+                            default: // a separator is the gap between two cards, or a thin line in a menu
+                                if (r.Menu)
+                                    using (var line = new Pen(light ? Color.FromArgb(38, 0, 0, 0) : Color.FromArgb(44, 255, 255, 255)))
+                                        g.DrawLine(line, rc.Left + 6, rc.Top + rc.Height / 2, rc.Right - 6, rc.Top + rc.Height / 2);
+                                break;
                         }
                     }
                 }
@@ -946,7 +966,7 @@ namespace MacDock
         // Track runs between the two speaker glyphs.
         static Rectangle SliderTrack(Rectangle row)
         {
-            return new Rectangle(row.Left + 34, row.Top + (row.Height - 8) / 2, row.Width - 68, 8);
+            return new Rectangle(row.Left + 34, row.Top + (row.Height - 6) / 2, row.Width - 68, 6); // the same thin track as every other slider
         }
 
         void DrawSlider(Graphics g, PanelRow r, Color accent, bool light)
@@ -1025,6 +1045,7 @@ namespace MacDock
             if (GpuSurface.Wanted && !(dragRow != null && dragActive))
             {
                 if (onSurface != content || surface == null) { using (Graphics sg = surface.Begin()) sg.DrawImageUnscaled(content, 0, 0); onSurface = content; }
+                if (alpha >= 0.999f && tileFx != null && tileFx.Active) { tileFx.Apply(surface, 1, new Rectangle(0, 0, Width, Height)); onSurface = null; } // effects change the pixels: blit afresh next time
                 surface.Present(Handle, Left, Top, (byte)Math.Round(alpha * 255));
                 LogOpen();
                 return;
@@ -1064,9 +1085,35 @@ namespace MacDock
                     }
                 }
             }
+            if (alpha >= 0.999f && tileFx != null && dragRow == null) tileFx.Apply(surface, 1, new Rectangle(0, 0, Width, Height));
             surface.Present(Handle, Left, Top);
             LogOpen();
         }
+
+        // Panel rows and tiles react to the pointer like the desktop widgets: soft light, hand, press and spring back.
+        PressFx tileFx;
+        PressFx TileFx
+        {
+            get { return tileFx ?? (tileFx = new PressFx(this, TileArea, () => { if (!closing && open.Value >= 0.999) Compose(); }) { AlwaysHand = true, Flat = a => media != null || rows.Any(x => x.Kind == RowKind.Slider && (RectangleF)x.Rect == a), Radii = r => !glass ? Sx(7) : r.Height > Sx(CcLayout.Unit + 8) ? Sx(CcLayout.CardRadius) : Math.Min(r.Width, r.Height) / 2 }); }
+        }
+
+        RectangleF? TileArea(PointF p)
+        {
+            if (closing || rows.Any(x => x.DragId != null)) return null; // not while editing
+            if (media != null)
+            {
+                Point at = Point.Round(p);
+                foreach (var bar in media.Bars) if (bar.Hit.Contains(at)) return bar.Hit;
+                if (media.Scrub.Contains(at)) return media.Scrub;
+                if (media.Sheet == "focus") foreach (var h in media.Hits) if (h.Key.Contains(at)) return h.Key;
+                return media.Volume.Contains(at) ? media.Volume : (RectangleF?)null;
+            }
+            foreach (PanelRow r in rows)
+                if (r.Kind != RowKind.Month && r.Kind != RowKind.Custom && !r.Editable && r.Interactive && ((RectangleF)r.Rect).Contains(p)) return r.Rect;
+            return null;
+        }
+
+        protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); if (tileFx != null) tileFx.Leave(); }
 
         // ---------- animation + input polling ----------
 
@@ -1169,8 +1216,30 @@ namespace MacDock
                                   (int)(a.G + (b.G - a.G) * t), (int)(a.B + (b.B - a.B) * t));
         }
 
+        // A macOS menu row: round icon (filled with its colour when on), title, small grey subtitle.
+        void DrawMenuRow(Graphics g, PanelRow r, bool light, bool hot)
+        {
+            Rectangle rc = r.Rect;
+            double t = Math.Max(0, Math.Min(1, r.Anim));
+            if (hot) FillRound(g, rc, Sx(7), light ? Color.FromArgb(34, 0, 0, 0) : Color.FromArgb(66, 255, 255, 255)); // the same fill as every menu row
+            Color fg = light ? Color.FromArgb(255, 28, 28, 30) : Color.FromArgb(255, 245, 245, 250);
+            Color muted = light ? Color.FromArgb(150, 60, 60, 67) : Color.FromArgb(150, 235, 235, 245);
+            int d = Sx(28);
+            var ic = new Rectangle(rc.Left + Sx(6), rc.Top + (rc.Height - d) / 2, d, d);
+            using (var b = new SolidBrush(Lerp(light ? Color.FromArgb(28, 0, 0, 0) : Color.FromArgb(44, 255, 255, 255), CcGlyphs.Accent(r.Glyph), t))) g.FillEllipse(b, ic);
+            DrawGlyph(g, r.Glyph, ic, Lerp(fg, Color.White, t), CcGlyphs.PressScale(r.Key ?? r.Glyph));
+            int x = ic.Right + Sx(10), w = rc.Right - x - Sx(6);
+            using (var one = new StringFormat(StringFormat.GenericTypographic) { LineAlignment = StringAlignment.Center, Trimming = StringTrimming.EllipsisCharacter, FormatFlags = StringFormatFlags.NoWrap })
+            using (var tb = new SolidBrush(fg))
+            using (var sb = new SolidBrush(muted))
+            {
+                g.DrawString(r.Text, body, tb, string.IsNullOrEmpty(r.Sub) ? new Rectangle(x, rc.Top, w, rc.Height) : new Rectangle(x, rc.Top + Sx(3), w, Sx(19)), one);
+                g.DrawString(r.Sub ?? "", small, sb, new Rectangle(x, rc.Top + Sx(21), w, Sx(18)), one);
+            }
+        }
+
         // Control Center pill: rounded tile, round icon, title and subtitle. Colours cross-fade with Anim.
-        void DrawTile(Graphics g, PanelRow r, bool light)
+        void DrawTile(Graphics g, PanelRow r, bool light, bool hot = false)
         {
             Rectangle rc = r.Rect;
             double t = Math.Max(0, Math.Min(1, r.Anim));
@@ -1180,6 +1249,7 @@ namespace MacDock
             // Dark Mode "on" pill contrasts with the panel: dark on the white panel, light on the dark grey one.
             Color onFill = r.WhiteWhenOn ? (light ? Color.FromArgb(255, 44, 44, 46) : Color.FromArgb(255, 245, 245, 250)) : offFill;
             FillRound(g, rc, rc.Height / 2f, Lerp(offFill, onFill, t));
+            if (hot) FillRound(g, rc, rc.Height / 2f, light ? Color.FromArgb(18, 0, 0, 0) : Color.FromArgb(30, 255, 255, 255)); // same grey hover as the menus
 
             Rectangle ic = new Rectangle(rc.Left + 14, rc.Top + (rc.Height - 36) / 2, 36, 36);
             Color iconOff = light ? Color.FromArgb(40, 0, 0, 0) : Color.FromArgb(60, 255, 255, 255);
@@ -1267,6 +1337,7 @@ namespace MacDock
         {
             base.OnMouseDown(e);
             if (e.Button != MouseButtons.Left) return;
+            TileFx.Down(e.Location);
             if (media != null) { MediaMouseDown(e.Location); return; }
             for (int i = rows.Count - 1; i >= 0; i--) // press-in on the tile under the mouse
                 if (rows[i].Rect.Contains(e.Location))
@@ -1317,6 +1388,7 @@ namespace MacDock
         protected override void OnMouseMove(MouseEventArgs e)
         {
             base.OnMouseMove(e);
+            TileFx.Move(e.Location);
             if (media != null) // sliders in an expanded card follow the held pointer
             {
                 if (e.Button == MouseButtons.Left && (media.Scrubbing || media.Voluming || media.Dragging >= 0)) MediaDrag(e.X);
@@ -1336,6 +1408,7 @@ namespace MacDock
         {
             base.OnMouseUp(e);
             CcGlyphs.Release();
+            if (tileFx != null) tileFx.Up();
             if (media != null) { if (e.Button == MouseButtons.Left) MediaMouseUp(e.Location); return; }
             if (resizeRow != null)
             {
@@ -1472,6 +1545,7 @@ namespace MacDock
             else if (id == "bluetooth") live = () => Background(panel, () => BluetoothRows(panel));
             else if (id == "nightlight" && NightLight.NeedsRead) { full = true; live = () => Background(panel, () => { NightLight.ReadActual(); return NightLightRows(); }); }
             else if (id == "sound") live = () => Background(panel, () => SoundDeviceRows(panel));
+            else if (id == "battery" && LenovoShortcutsOn && Lenovo.IsLenovoPc) live = () => Background(panel, () => { ReadBarCharge(); return BatteryRows(); });
             else if (id == "control") live = () => Background(panel, () => ControlRows(panel));
             else if (id == "localsend") live = () => Background(panel, () => LocalSendRows(panel));
             else if (id == "airdrop") live = () => AirDropLive(panel);
@@ -1913,7 +1987,7 @@ namespace MacDock
                 {
                     rows.Add(PanelRow.Separator());
                     rows.Add(PanelRow.Header("Apps"));
-                    foreach (AppSession a in apps.Take(6)) { AppSession s = a; rows.Add(PanelRow.Info(s.Name, "")); rows.Add(PanelRow.Slider(s.Level, v => s.Set((float)v))); }
+                    foreach (AppSession a in apps.Take(6)) { AppSession s = a; rows.Add(PanelRow.Info(s.Name, "")); PanelRow bar = PanelRow.Slider(s.Level, v => s.Set((float)v)); bar.Text = s.Name; rows.Add(bar); } // the name keys each knob's press animation
                 }
             }
             rows.Add(PanelRow.Separator());
@@ -1948,7 +2022,10 @@ namespace MacDock
             SystemInfo.UpdateFast();
             var rows = new List<PanelRow>();
             int saverLvl = SetSys.BatterySaverLevel();
-            rows.Add(PanelRow.Title("Battery"));
+            PanelRow head = PanelRow.Title("Battery");
+            head.Menu = true;
+            if (SystemInfo.HasBattery) head.Sub = SystemInfo.BatteryPercent + "%";
+            rows.Add(head);
 
             if (!SystemInfo.HasBattery)
             {
@@ -1958,13 +2035,14 @@ namespace MacDock
             else
             {
                 string status = SystemInfo.Charging ? "Charging" : !SystemInfo.OnAc ? "On battery" : SystemInfo.BatteryPercent >= 100 ? "Fully charged" : "Not charging";
-                rows.Add(PanelRow.Big(SystemInfo.BatteryPercent + "%", status));
+                rows.Add(PanelRow.Info("Status", status));
                 rows.Add(PanelRow.Info("Power Source", SystemInfo.OnAc ? "Power Adapter" : "Battery"));
                 if (!SystemInfo.OnAc) rows.Add(PanelRow.Info("Time remaining", FormatTime(SystemInfo.BatterySecondsLeft)));
                 else if (SystemInfo.Charging) rows.Add(PanelRow.Info("Time to full", FormatTime(BatteryTimes.SecondsToFull())));
-                if (saverLvl >= 0)
+                if (LenovoShortcutsShown) AddLenovoShortcuts(rows); // includes Battery Saver
+                else if (saverLvl >= 0)
                 {
-                    rows.Add(PanelRow.Separator());
+                    rows.Add(PanelRow.MenuLine());
                     rows.Add(PanelRow.Title("Low Power Mode", SetSys.BatterySaverOn() || saverLvl >= 100, on => Task.Run(() =>
                     {
                         if (on) { int cur = SetSys.BatterySaverLevel(); if (cur >= 0 && cur < 100) prevSaverLevel = cur; SetSys.SetBatterySaverLevel(100); }
@@ -1973,7 +2051,7 @@ namespace MacDock
                     if (saverLvl >= 100 && !SetSys.BatterySaverOn()) rows.Add(PanelRow.Info("Starts", "when unplugged"));
                 }
             }
-            rows.Add(PanelRow.Separator());
+            rows.Add(PanelRow.MenuLine());
             rows.Add(PanelRow.Button("Battery Settings...", Open("ms-settings:batterysaver")));
             return rows;
         }

@@ -92,6 +92,43 @@ namespace MacDock
         protected override void Dispose(bool disposing) { Free(under); Free(over); base.Dispose(disposing); }
     }
 
+    // The old page, laid over the window while the new one is already live beneath it, fading away. It is a layered
+    // window of its own: Windows blends it, so no frame of the new page ever has to be drawn into a picture.
+    sealed class SetCover : Form
+    {
+        readonly Bitmap picture;
+        Surface surface;
+        int shownX = int.MinValue;
+
+        public SetCover(Bitmap picture, Rectangle screen)
+        {
+            this.picture = picture;
+            FormBorderStyle = FormBorderStyle.None;
+            ShowInTaskbar = false;
+            StartPosition = FormStartPosition.Manual;
+            Bounds = screen;
+        }
+
+        protected override CreateParams CreateParams
+        {
+            get { CreateParams cp = base.CreateParams; cp.ExStyle |= 0x80000 | 0x80 | 0x08000000 | 0x20; return cp; } // layered, tool window, no activate, click-through
+        }
+
+        protected override bool ShowWithoutActivation { get { return true; } }
+
+        protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); surface = new Surface(Width, Height); Show(0, 255); }
+
+        // dx: how far the old page has moved sideways; alpha: how much of it is still seen.
+        public void Show(int dx, byte alpha)
+        {
+            if (surface == null || !IsHandleCreated) return;
+            if (dx != shownX) { shownX = dx; using (Graphics g = surface.Begin()) g.DrawImageUnscaled(picture, dx, 0); }
+            surface.Present(Handle, Left, Top, alpha);
+        }
+
+        protected override void Dispose(bool disposing) { if (disposing && surface != null) { surface.Dispose(); surface = null; } base.Dispose(disposing); }
+    }
+
     sealed partial class SettingsForm
     {
         // ----- cached page snapshot (GPU path) -----

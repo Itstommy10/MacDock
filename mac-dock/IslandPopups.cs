@@ -92,6 +92,7 @@ namespace MacDock
         {
             if (toastKind == ToastDrive) { DrawDrivePop(g, pill, alpha); return; }
             if (toastKind == ToastDisplays) { DrawDisplayPop(g, pill, alpha); return; }
+            if (toastKind == ToastBtPair) { DrawBtPair(g, pill, alpha); return; }
             PointF c;
             float x = PopWell(g, pill, alpha, out c), right = pill.Right - IslandTheme.PopInset, cy = pill.Top + pill.Height / 2f;
             // Action pop-ups show the SF Symbol for the action, never the MacDock icon.
@@ -112,11 +113,57 @@ namespace MacDock
             }
         }
 
-        // The large form of a notification: the app's icon the same distance from the top, bottom and left.
+        // The large form of a notification: app and phone caption, title, then the whole message wrapped.
+        // The pill grows with the message, up to NotifLines lines; past that the last one ends in an ellipsis.
+        const int NotifLines = 6;
+        const float NotifW = 440, NotifIcon = 48, NotifInset = (80 - NotifIcon) / 2; // icon inset of the one-line, 80-high form
+        const float NotifTextW = NotifW - NotifInset - NotifIcon - IslandTheme.PopGap - 2 - IslandTheme.PopInset;
+        NotificationInfo notifSized;
+        float notifSizedH = 80;
+
+        float NotifHeight(NotificationInfo n)
+        {
+            if (n == null) return 80;
+            if (n == notifSized) return notifSizedH;
+            using (var bmp = new Bitmap(1, 1, PixelFormat.Format32bppPArgb))
+            {
+                IslandCfg.TextDpi(bmp);
+                using (Graphics g = Graphics.FromImage(bmp))
+                {
+                    Typography.Prepare(g);
+                    string body; Font font; float line; int lines;
+                    NotifBody(g, n, out body, out font, out line, out lines);
+                    notifSizedH = Math.Max(80, (float)Math.Ceiling(NotifBlock(g, line, lines) + 2 * IslandTheme.PopInset));
+                }
+            }
+            notifSized = n;
+            return notifSizedH;
+        }
+
+        float NotifBlock(Graphics g, float line, int lines)
+        {
+            float gap = IslandTheme.PopLineGap + 1, h = PopCap(g, nameFont) + gap + PopCap(g, boldFont);
+            return lines == 0 ? h : h + gap + PopCap(g, bodyFont) + (lines - 1) * line;
+        }
+
+        void NotifBody(Graphics g, NotificationInfo n, out string body, out Font font, out float line, out int lines)
+        {
+            body = Typography.Safe(n.Body ?? "").Replace("\r", "").Trim();
+            font = Typography.FontFor(bodyFont, body.Replace('\n', ' '));
+            line = (float)Math.Ceiling(font.GetHeight(g));
+            lines = 0;
+            if (body.Length == 0) return;
+            using (var wrap = new StringFormat(StringFormat.GenericTypographic))
+            {
+                float h = g.MeasureString(body, font, new SizeF(NotifTextW, line * (NotifLines + 1)), wrap).Height;
+                lines = Math.Max(1, Math.Min(NotifLines, (int)Math.Round(h / line)));
+            }
+        }
+
         void DrawLargeNotification(Graphics g, RectangleF pill, NotificationInfo n, Brush white, StringFormat left, int alpha)
         {
-            const float d = 48;
-            float inset = (pill.Height - d) / 2, x = pill.Left + inset, y = pill.Top + inset;
+            const float d = NotifIcon;
+            float inset = NotifInset, x = pill.Left + inset, y = pill.Top + inset;
             Bitmap icon = IconFor(n);
             if (icon != null)
                 using (var ia = new ImageAttributes())
@@ -132,15 +179,28 @@ namespace MacDock
                     g.DrawString(string.IsNullOrEmpty(n.App) ? "!" : n.App.Substring(0, 1).ToUpperInvariant(), boldFont, white, new RectangleF(x, y, d, d + 1), mid);
             }
             float tx = x + d + IslandTheme.PopGap + 2, tw = pill.Right - IslandTheme.PopInset - tx;
-            // Three lines as one block, centred on the icon.
+            string body; Font font; float line; int lines;
+            NotifBody(g, n, out body, out font, out line, out lines);
+            // One block, centred in the pill at its full height (so it holds still while the pill grows).
             float a = PopCap(g, nameFont), b = PopCap(g, boldFont), c = PopCap(g, bodyFont), gap = IslandTheme.PopLineGap + 1;
-            float first = (float)Math.Round(pill.Top + pill.Height / 2f - (a + b + c + gap * 2) / 2 + a), second = (float)Math.Round(first + gap + b), third = (float)Math.Round(second + gap + c);
+            float first = (float)Math.Round(pill.Top + (NotifHeight(n) - NotifBlock(g, line, lines)) / 2f + a), second = (float)Math.Round(first + gap + b), third = (float)Math.Round(second + gap + c);
             using (var tertiary = new SolidBrush(A(IslandTheme.TextSecondary, alpha)))
+            using (var faint = new SolidBrush(A(IslandTheme.TextSecondary, alpha * 2 / 3)))
             using (var type = PopType(StringAlignment.Near))
             {
-                PopLine(g, (n.App ?? "").ToUpperInvariant(), nameFont, tertiary, tx, tw, first);
+                string app = (n.App ?? "").ToUpperInvariant();
+                float aw = Math.Min(tw, PopWidth(g, app, nameFont));
+                PopLine(g, app, nameFont, tertiary, tx, aw, first);
+                if (!string.IsNullOrEmpty(n.PhoneName)) PopLine(g, Typography.Safe(n.PhoneName), nameFont, faint, tx + aw + 8, tw - aw - 8, first);
                 DrawRich(g, n.Title, boldFont, white, PopBox(g, boldFont, tx, tw, second), type);
-                DrawRich(g, n.Body, bodyFont, tertiary, PopBox(g, bodyFont, tx, tw, third), type);
+                if (lines == 1 && body.IndexOf('\n') < 0) DrawRich(g, n.Body, bodyFont, tertiary, PopBox(g, bodyFont, tx, tw, third), type); // keeps colour emoji
+                else if (lines > 0)
+                    using (var wrap = new StringFormat(StringFormat.GenericTypographic))
+                    {
+                        wrap.Trimming = StringTrimming.EllipsisWord;
+                        wrap.FormatFlags = StringFormatFlags.LineLimit;
+                        g.DrawString(body, font, tertiary, new RectangleF(tx, third - PopAscent(g, font), tw, lines * line + 2), wrap);
+                    }
             }
         }
     }

@@ -139,7 +139,7 @@ namespace MacDock
                 bool clickable = r.Click != null && (r.Kind == RowKind.Item || r.Kind == RowKind.Button);
                 if (clickable)
                 {
-                    if (v.Hits.Count == v.Hover) FillRound(g, rc, Math.Min(Sx(14), rc.Height / 2f), Color.FromArgb(48, fg));
+                    if (v.Hits.Count == v.Hover) FillRound(g, rc, Sx(7), Color.FromArgb(48, fg));
                     v.Hits.Add(new KeyValuePair<Rectangle, Action>(hit, () => SheetClick(r)));
                 }
                 switch (r.Kind)
@@ -266,7 +266,12 @@ namespace MacDock
             string active = DoNotDisturb.IsOn() ? CcFocus.Mode : null;
             DateTime? until = active != null ? CcFocus.Until : null;
             DateTime now = DateTime.Now;
-            var rows = new List<PanelRow> { PanelRow.Title("Focus") };
+            var rows = new List<PanelRow> { PanelRow.Title("Focus", active != null, want => Task.Run(() =>
+            {
+                CcFocus.Set(want ? CcFocus.Mode : null, null);
+                DoNotDisturb.Set(want);
+                Background(panel, () => FocusRows(panel));
+            })) };
             Action<PanelRow, string, DateTime?> press = (row, mode, end) =>
             {
                 row.KeepOpen = true;

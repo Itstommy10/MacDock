@@ -270,6 +270,12 @@ namespace MacDock
             MediaInfo m = MacDock.Feed.Media;
             string title = m == null ? "Nothing playing" : m.Title, by = m == null ? "Play a podcast in any app" : m.Artist;
             bool playing = m != null && m.Playing;
+            if (m != null)
+            {
+                if (i.Size == 0) OpenOn(hits, new RectangleF(14, 14, 58, 58), new RectangleF(14, 78, 140, 33));
+                else if (i.Size == 1) OpenOn(hits, new RectangleF(14, 14, 136, 136), new RectangleF(164, 28, 166, 41));
+                else OpenOn(hits, new RectangleF(66, 16, 212, 212), new RectangleF(20, 236, 304, 40));
+            }
             if (i.Size == 0)
             {
                 AlbumArt(g, m, new RectangleF(14, 14, 58, 58), 10);
@@ -297,6 +303,7 @@ namespace MacDock
         {
             MediaInfo m = MacDock.Feed.Media;
             AlbumArt(g, m, new RectangleF(110, 56, 300, 300), 20);
+            if (m != null) OpenOn(hits, new RectangleF(110, 56, 300, 300), new RectangleF(40, 370, 440, 54));
             T(g, m == null ? "Nothing playing" : m.Title, 20, true, Ink, 40, 370, 440, 28, StringAlignment.Center);
             T(g, m == null ? "Play a podcast in any app or browser" : m.Artist, 14, false, Purple, 40, 402, 440, 22, StringAlignment.Center);
             Progress(g, new RectangleF(60, 440, 400, 6), Color.FromArgb(50, Ink), Purple, hits, true);

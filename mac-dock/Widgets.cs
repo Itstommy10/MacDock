@@ -336,9 +336,25 @@ namespace MacDock
         }
         float Measure() { float t = 14 * sc; foreach (WidgetRow r in rows) t += RowH(r); return t; }
 
-        protected override void OnPaint(PaintEventArgs e)
+        PressFx fx;
+        PressFx Fx
         {
-            Graphics g = e.Graphics;
+            get
+            {
+                if (fx == null)
+                {
+                    fx = new PressFx(this, p => { foreach (var b in bars) if (((RectangleF)b.Key).Contains(p)) return b.Key; return PressAreas.Last(hits, p); }, Invalidate) { AlwaysHand = true, Flat = a => bars.Exists(b => (RectangleF)b.Key == a) };
+                    Disposed += (s, e) => fx.Dispose();
+                }
+                return fx;
+            }
+        }
+        protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); Fx.Leave(); }
+
+        protected override void OnPaint(PaintEventArgs e) { Fx.Paint(e, ClientSize, Draw); }
+
+        void Draw(Graphics g)
+        {
             g.SmoothingMode = SmoothingMode.AntiAlias; g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
             g.Clear(Color.FromArgb(30, 30, 34));
             using (var p = Round(new RectangleF(0.5f, 0.5f, Width - 1, Height - 1), 18 * sc))
@@ -500,10 +516,11 @@ namespace MacDock
             foreach (var h in hits.ToList())
                 if (h.Key.Contains(p)) { try { h.Value(); } catch (Exception e) { Program.Log(e); } if (!IsDisposed) { Reload(false); if (w.Live) anim.Start(); } Widgets.Refresh(); return; } // an action may have closed the panel
         }
-        protected override void OnMouseDown(MouseEventArgs e) { base.OnMouseDown(e); if (e.Button == MouseButtons.Left) Hit(e.Location, true); }
+        protected override void OnMouseDown(MouseEventArgs e) { base.OnMouseDown(e); if (e.Button == MouseButtons.Left) Fx.Down(e.Location); if (e.Button == MouseButtons.Left) Hit(e.Location, true); }
         protected override void OnMouseMove(MouseEventArgs e)
         {
             base.OnMouseMove(e);
+            if (dragBar == null) Fx.Move(e.Location);
             if (e.Button == MouseButtons.Left && dragBar != null)
             {
                 float f = Math.Max(0, Math.Min(1, (e.X - 18 * sc) / (Width - 36 * sc)));
@@ -511,7 +528,7 @@ namespace MacDock
                 dragBar.Frac = f; Invalidate();
             }
         }
-        protected override void OnMouseUp(MouseEventArgs e) { base.OnMouseUp(e); if (dragBar != null) { dragBar = null; Invalidate(); } }
+        protected override void OnMouseUp(MouseEventArgs e) { base.OnMouseUp(e); Fx.Up(); if (dragBar != null) { dragBar = null; Invalidate(); } }
 
         protected override void OnFormClosed(FormClosedEventArgs e)
         {

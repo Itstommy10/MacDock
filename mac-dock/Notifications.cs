@@ -32,6 +32,7 @@ namespace MacDock
         public string Image;           // local path of the picture the toast carries, if any
         public string Logo;            // the appLogoOverride source (a chat app's sender picture), if any
         public string Attribution;     // the small site line of a web toast ("web.whatsapp.com"), if any
+        public string PhoneName;       // the phone it came from, if it is a phone notification
     }
 
     sealed class MediaInfo

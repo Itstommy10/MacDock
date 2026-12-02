@@ -63,11 +63,17 @@ namespace MacDock
         // Browsers and web views report the engine's id, so the app is read from the window that shows the track.
         static Player Identify(string id, string track)
         {
+            IntPtr shown;
+            return Identify(id, track, out shown);
+        }
+
+        static Player Identify(string id, string track, out IntPtr window)
+        {
+            window = IntPtr.Zero;
             bool browser = MediaSource.IsBrowser(id);
             if (!browser && MediaSource.Installed(id)) return new Player { Id = id, Title = AppDirectory.NameFor(id) };
 
             string site = browser ? MediaSource.SiteNow() : null, exeName = Path.GetFileNameWithoutExtension(id);
-            IntPtr window = IntPtr.Zero;
             foreach (IntPtr h in TopWindows())
             {
                 string title = TitleOf(h);
@@ -181,11 +187,41 @@ namespace MacDock
                 if (MediaSource.Installed(id)) return new Player { Id = id, Title = AppDirectory.NameFor(id) };
                 if (id.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) && File.Exists(id)) return new Player { Exe = id, Title = MusicApps.NameOfExe(id) };
             }
+            return Noted();
+        }
+
+        static Player Noted()
+        {
             if (!File.Exists(LastFile)) return null;
             string[] l = File.ReadAllLines(LastFile);
             if (l.Length < 4) return null;
             var p = new Player { Id = l[0], Exe = l[1], Args = l[2], Title = l[3] };
             return (p.Id.Length > 0 ? MediaSource.Installed(p.Id) : File.Exists(p.Exe)) ? p : null;
+        }
+
+        // A click on the cover or title: the app that is playing comes to the front (the window showing the track first).
+        public static void OpenPlaying()
+        {
+            string id = SourceId;
+            MediaInfo m = Feed.Media;
+            string track = m == null || string.IsNullOrEmpty(m.Title) ? null : m.Title;
+            Sta(() =>
+            {
+                try
+                {
+                    IntPtr window = IntPtr.Zero;
+                    Player player = string.IsNullOrEmpty(id) || track == null ? null : Identify(id, track, out window);
+                    if (player == null && !string.IsNullOrEmpty(id) && !MediaSource.IsBrowser(id) && MediaSource.Installed(id)) player = new Player { Id = id };
+                    if (player == null) player = Noted() ?? Chosen(); // a browser tab that is not in front: the player last noted
+                    if (player == null) { Program.Log("MUSIC open: no player known"); return; }
+                    if (window == IntPtr.Zero) window = WindowOf(player, TopWindows());
+                    Program.Log("MUSIC open " + (player.Id.Length > 0 ? player.Id : Path.GetFileName(player.Exe)) + (window != IntPtr.Zero ? " (open window)" : ""));
+                    if (window != IntPtr.Zero) WinUtil.Focus(window);
+                    else if (player.Id.Length > 0) Process.Start(new ProcessStartInfo(ShellIcons.AppsFolderPrefix + player.Id) { UseShellExecute = true });
+                    else Process.Start(new ProcessStartInfo(player.Exe, player.Args) { UseShellExecute = true });
+                }
+                catch (Exception ex) { Program.Log(ex); }
+            });
         }
 
         static void StartMusic()

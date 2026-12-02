@@ -34,7 +34,10 @@ namespace MacDock
         Surface buffer;
         public Predicate<RectangleF> Round; // areas drawn as circles or capsules
 
-        float Corner(RectangleF r, float us) { return Round != null && Round(r) ? Math.Min(r.Width, r.Height) / 2 * us : Radius(r, us); }
+        float Corner(RectangleF r, float us) { return Radii != null ? Radii(r) * us : Round != null && Round(r) ? Math.Min(r.Width, r.Height) / 2 * us : Radius(r, us); }
+        public Func<RectangleF, float> Radii;   // a host that knows each area's corner radius
+        public bool AlwaysHand;                  // every area is a button, however tall
+        public Predicate<RectangleF> Flat;       // sliders: the light only, so the track never moves under a drag
 
         public PressFx(Control owner, Func<PointF, RectangleF?> find, Action redraw) { this.owner = owner; this.find = find; this.redraw = redraw; }
 
@@ -59,7 +62,7 @@ namespace MacDock
             }
             else if (now != inside) { inside = now; Run(); }
             // the pointing hand over buttons and rows; cards and whole tiles keep the arrow
-            Hand(now && r.Value != Backing && (r.Value.Height <= 64 || Small(r.Value)));
+            Hand(now && r.Value != Backing && (AlwaysHand || r.Value.Height <= 64 || Small(r.Value)));
         }
 
         void Hand(bool hand)
@@ -84,7 +87,7 @@ namespace MacDock
         {
             if (!On) return;
             RectangleF? r = find(p);
-            if (!r.HasValue) return;
+            if (!r.HasValue || (Flat != null && Flat(r.Value))) return;
             if (r.Value != pressRect) press.Snap(0);
             pressRect = r.Value; downAt = p; pressed = owed = true;
             Run();
@@ -169,6 +172,21 @@ namespace MacDock
             return buffer;
         }
 
+        // For an opaque form that paints in OnPaint: drawn off screen, given the effects, then copied out.
+        public void Paint(System.Windows.Forms.PaintEventArgs e, Size size, Action<Graphics> draw)
+        {
+            if (!Active) { draw(e.Graphics); return; }
+            if (buffer == null || buffer.Width != size.Width || buffer.Height != size.Height)
+            {
+                if (buffer != null) buffer.Dispose();
+                buffer = new Surface(size.Width, size.Height);
+            }
+            using (Graphics g = buffer.Begin()) draw(g);
+            buffer.Opaque(); // GDI text leaves no alpha behind
+            Apply(buffer, 1, new Rectangle(Point.Empty, size));
+            e.Graphics.DrawImageUnscaled(buffer.Bitmap, 0, 0);
+        }
+
         // Changes freshly painted pixels in place. clip: the pixels this paint renewed.
         public void Apply(Surface s, float us, Rectangle clip)
         {
@@ -196,7 +214,7 @@ namespace MacDock
         // Under the pointer: a button lights up and rises; a row or card gets the light that follows the pointer.
         void Over(Surface s, RectangleF r, double h, float us, Rectangle clip)
         {
-            if (Small(r)) s.Press(Pixels(r, us), Corner(r, us), us, Grow(r, h), 0, Lift(r, h), clip);
+            if (Small(r) && (Flat == null || !Flat(r))) s.Press(Pixels(r, us), Corner(r, us), us, Grow(r, h), 0, Lift(r, h), clip);
             else s.Press(Pixels(r, us), Corner(r, us), us, 1, 0, 0, clip, Spot(us), 0.037f * (float)Math.Max(0, Math.Min(1, h)));
         }
 
@@ -248,6 +266,12 @@ namespace MacDock
 
     sealed partial class Surface
     {
+        public unsafe void Opaque()
+        {
+            uint* d = (uint*)bits;
+            for (long i = 0, n = (long)Width * Height; i < n; i++) d[i] |= 0xFF000000;
+        }
+
         public unsafe void Read(uint[] into)
         {
             fixed (uint* to = into) Buffer.MemoryCopy((void*)bits, to, into.Length * 4L, Width * Height * 4L);
@@ -416,7 +440,7 @@ namespace MacDock
     sealed partial class IslandForm
     {
         PressFx fx;
-        PressFx Fx { get { return fx ?? (fx = new PressFx(this, FxArea, () => { if (!fxSliding) Wake(); })); } }
+        PressFx Fx { get { return fx ?? (fx = new PressFx(this, FxArea, () => { if (!fxSliding) Wake(); }) { Flat = a => a == (RectangleF)brightRect || a == (RectangleF)volumeRect || a == (RectangleF)togSlider }); } }
         bool fxSliding;          // the stack or the tab pages are moving, painted by their fast paths
         RectangleF fxPages;      // where the sliding tab pages are (their buttons are off meanwhile)
 
@@ -429,6 +453,9 @@ namespace MacDock
             foreach (Hit h in hits) if (h.Rect.Contains(at)) return h.Rect;
             if (mode == Mode.Panel)
             {
+                if (brightRect.Contains(at)) return brightRect;
+                if (volumeRect.Contains(at)) return volumeRect;
+                if (togSlider.Contains(at)) return togSlider;
                 foreach (RowRect r in rowRects) if (r.Rect.Contains(at)) return r.Rect;
                 if (HomeTab && IslandStack.On && stackRect.Contains(at)) return stackArea; // a card on the move is still under the pointer
                 return null;
@@ -443,8 +470,15 @@ namespace MacDock
     sealed partial class IslandSheet
     {
         PressFx fx;
-        PressFx Fx { get { return fx ?? (fx = new PressFx(this, p => PressAreas.Last(hits, p), () => { if (!closing && motion == null && (frames == null || !frames.Active)) Changed(); }) { Round = a => roundHits.Exists(h => (RectangleF)h == a) }); } }
+        PressFx Fx { get { return fx ?? (fx = new PressFx(this, SheetArea, () => { if (!closing && motion == null && (frames == null || !frames.Active)) Changed(); }) { Flat = IsSlider, Round = a => roundHits.Exists(h => (RectangleF)h == a) }); } }
         protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); if (fx != null) fx.Leave(); }
+        static RectangleF Reach(RectangleF track) { return RectangleF.Inflate(track, 6, 8); }
+        bool IsSlider(RectangleF a) { return sliders.Exists(x => Reach(x.Item1) == a); }
+        RectangleF? SheetArea(PointF p)
+        {
+            foreach (var x in sliders) if (Reach(x.Item1).Contains(p)) return Reach(x.Item1);
+            return PressAreas.Last(hits, p);
+        }
     }
 
     sealed partial class IslandEntry

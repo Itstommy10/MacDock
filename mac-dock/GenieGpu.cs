@@ -415,6 +415,22 @@ namespace MacDock
             compositor.RequestCommitAsync().Completed = (a, status) => committed = mine;
         }
 
+        // The still picture grows or shrinks to 'to' (screen coordinates), like macOS zooming a window. Hide() stops it.
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        public void Glide(Rectangle from, Rectangle to, int ms)
+        {
+            Strip s = strips[0];
+            var ease = compositor.CreateCubicBezierEasingFunction(new Vector2(0.4f, 0f), new Vector2(0.2f, 1f));
+            var move = compositor.CreateVector3KeyFrameAnimation();
+            move.InsertKeyFrame(1f, new Vector3(to.Left - screen.Left, to.Top - screen.Top, 0), ease);
+            move.Duration = TimeSpan.FromMilliseconds(ms);
+            var size = compositor.CreateVector3KeyFrameAnimation();
+            size.InsertKeyFrame(1f, new Vector3(to.Width / (float)from.Width, to.Height / (float)from.Height, 1), ease);
+            size.Duration = move.Duration;
+            s.Visual.StartAnimation("Offset", move);
+            s.Visual.StartAnimation("Scale", size);
+        }
+
         // Takes the picture off the screen and lets the copy go.
         [MethodImpl(MethodImplOptions.NoInlining)]
         public void Hide()

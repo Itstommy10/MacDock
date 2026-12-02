@@ -152,8 +152,8 @@ namespace MacDock
             double now = watch.Elapsed.TotalSeconds, dt = Math.Min(0.05, Math.Max(0.001, now - lastT));
             lastT = now;
             CheckFocus();
-            sw.Step(targetW, 19, closing ? 1.0 : 0.7, dt);
-            sh.Step(targetH, 19, closing ? 1.0 : 0.7, dt);
+            sw.Step(targetW, 19, 1.0, dt);
+            sh.Step(targetH, 19, 1.0, dt);
             if (closing && sw.Value < idleW + 3 && sh.Value < idleH + 3)
             {
                 if (frames != null) frames.Sleep();

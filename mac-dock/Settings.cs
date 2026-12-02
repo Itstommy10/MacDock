@@ -193,7 +193,7 @@ namespace MacDock
                 SepLine = Color.FromArgb(60, 255, 255, 255);
                 SearchFill = Color.FromArgb(70, 70, 73); SearchLine = Color.FromArgb(78, 78, 82);
                 PillFill = Color.FromArgb(48, 48, 51); PillLine = Color.FromArgb(78, 78, 82);
-                NavDim = Color.FromArgb(100, 100, 108); HoverFill = Color.FromArgb(22, 255, 255, 255); EdgeLine = Color.FromArgb(18, 18, 20);
+                NavDim = Color.FromArgb(100, 100, 108); HoverFill = Color.FromArgb(22, 255, 255, 255); EdgeLine = Color.FromArgb(24, 255, 255, 255);
             }
             else
             {
@@ -204,7 +204,7 @@ namespace MacDock
                 SepLine = Color.FromArgb(40, 0, 0, 0);
                 SearchFill = Color.FromArgb(247, 247, 250); SearchLine = Color.FromArgb(204, 204, 212);
                 PillFill = Color.FromArgb(255, 255, 255); PillLine = Color.FromArgb(214, 214, 220);
-                NavDim = Color.FromArgb(180, 180, 188); HoverFill = Color.FromArgb(18, 0, 0, 0); EdgeLine = Color.FromArgb(206, 206, 212);
+                NavDim = Color.FromArgb(180, 180, 188); HoverFill = Color.FromArgb(18, 0, 0, 0); EdgeLine = Color.FromArgb(28, 0, 0, 0);
             }
         }
 
@@ -475,6 +475,8 @@ namespace MacDock
             Widget = w;
             widgetW = w.Width;
             Controls.Add(w);
+            w.MouseEnter += (s, e) => Point_();
+            w.MouseLeave += (s, e) => Point_();
             PlaceWidget();
         }
 
@@ -496,11 +498,41 @@ namespace MacDock
             if (Click != null) Click();
         }
 
+        // Hover: the menus' rounded fill with the widgets' soft light at the pointer. Only this row repaints.
+        int litX = -1;
+        static Bitmap glow;
+        void Point_()
+        {
+            Point p = PointToClient(Cursor.Position);
+            bool on = !greyed && (Click != null || Widget != null) && ClientRectangle.Contains(p);
+            int x = on ? p.X : -1;
+            if (x == litX) return;
+            litX = x;
+            Cursor = on && Click != null ? Cursors.Hand : Cursors.Default;
+            Invalidate();
+        }
+        protected override void OnMouseMove(MouseEventArgs e) { base.OnMouseMove(e); Point_(); }
+        protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); Point_(); }
+
         protected override void OnPaint(PaintEventArgs e)
         {
             var g = e.Graphics;
             const TextFormatFlags f = TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding;
             int right = Width - 12;
+            if (litX >= 0)
+            {
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                using (var path = SetUi.Round(new RectangleF(4.5f, 3.5f, Width - 9, Height - 7), 7))
+                using (var b = new SolidBrush(SetUi.HoverFill))
+                {
+                    g.FillPath(b, path);
+                    if (PressFx.On)
+                    {
+                        if (glow == null) glow = PressFx.Glow(1);
+                        var old = g.Save(); g.SetClip(path); g.DrawImage(glow, litX - glow.Width / 2, Height / 2 - glow.Height / 2); g.Restore(old);
+                    }
+                }
+            }
             if (Highlight)
                 using (var path = SetUi.Round(new RectangleF(4.5f, 3.5f, Width - 9, Height - 7), 10))
                 using (var b = new SolidBrush(Color.FromArgb(90, 59, 130, 246))) g.FillPath(b, path);
@@ -624,7 +656,11 @@ namespace MacDock
         }
 
         protected override void OnMouseDown(MouseEventArgs e) { base.OnMouseDown(e); if (e.Button == MouseButtons.Left) { drag = true; Capture = true; Pick(e.X); } }
-        protected override void OnMouseMove(MouseEventArgs e) { base.OnMouseMove(e); if (drag) Pick(e.X); }
+        int lit = -1; // pointer x while hovering
+        Bitmap glow;
+        protected override void OnMouseMove(MouseEventArgs e) { base.OnMouseMove(e); lit = e.X; if (drag) Pick(e.X); else Invalidate(); }
+        protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); lit = -1; Invalidate(); }
+        protected override void Dispose(bool disposing) { if (disposing && glow != null) glow.Dispose(); base.Dispose(disposing); }
         protected override void OnMouseUp(MouseEventArgs e) { base.OnMouseUp(e); drag = false; Capture = false; Invalidate(); }
         protected override void OnEnabledChanged(EventArgs e) { base.OnEnabledChanged(e); Cursor = Enabled ? Cursors.Hand : Cursors.Default; Invalidate(); }
 
@@ -635,6 +671,14 @@ namespace MacDock
             int a = Enabled ? 255 : 110;
             float k = Height / 28f, cy = Height / 2f, x = Pad + (float)val * (Width - 2 * Pad);
             var track = new RectangleF(Pad, cy - 3 * k, Width - 2 * Pad, 6 * k);
+            if (lit >= 0 && Enabled && PressFx.On)
+                using (var area = SetUi.Round(new RectangleF(0.5f, 0.5f, Width - 1, Height - 1), (Height - 1) / 2f))
+                using (var wash = new SolidBrush(Color.FromArgb(Theme.Light ? 14 : 22, Theme.Light ? Color.Black : Color.White)))
+                {
+                    g.FillPath(wash, area);
+                    if (glow == null) glow = PressFx.Glow(k);
+                    var old = g.Save(); g.SetClip(area); g.DrawImage(glow, lit - glow.Width / 2, (int)cy - glow.Height / 2); g.Restore(old);
+                }
             Color fill = Color.FromArgb(a, Theme.Light ? Color.FromArgb(28, 28, 30) : Color.White);
             using (var p = SetUi.Round(track, 3 * k))
             using (var b = new SolidBrush(SetUi.Track)) g.FillPath(b, p);
@@ -976,6 +1020,27 @@ namespace MacDock
 
         byte Opacity255() { double k = Math.Min(1, clock.Elapsed.TotalMilliseconds / 110); return (byte)(255 * (1 - Math.Pow(1 - k, 3))); }
 
+        PressFx fx;
+        PressFx Fx
+        {
+            get
+            {
+                if (fx == null)
+                {
+                    fx = new PressFx(this, p =>
+                    {
+                        int i = closing ? -1 : RowAt(PointToScreen(Point.Round(p)));
+                        return i < 0 ? (RectangleF?)null : new RectangleF(M + Pad, M + Pad + i * RowH, menu.Width - 2 * Pad, RowH);
+                    }, () => { if (!closing) Redraw(); }) { AlwaysHand = true, Radii = r => Radius - Pad };
+                    Disposed += (s, e) => fx.Dispose();
+                }
+                return fx;
+            }
+        }
+        protected override void OnMouseMove(MouseEventArgs e) { base.OnMouseMove(e); Fx.Move(e.Location); }
+        protected override void OnMouseDown(MouseEventArgs e) { base.OnMouseDown(e); if (e.Button == MouseButtons.Left) Fx.Down(e.Location); }
+        protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); Fx.Leave(); }
+
         void FadeOut() { if (closing) return; closing = true; clock.Restart(); StartFader(); }
 
         void Pick(int i)
@@ -1059,6 +1124,7 @@ namespace MacDock
                     }
             }
             LiveBlur.Set(this, new GlassShape(new RectangleF(M + 0.5f, M + 0.5f, menu.Width - 1, menu.Height - 1), Radius));
+            if (fx != null) fx.Apply(surface, 1, new Rectangle(0, 0, Width, Height));
             surface.Present(Handle, Left, Top, shownFully || closing ? (byte)255 : Opacity255());
         }
 
@@ -1562,7 +1628,7 @@ namespace MacDock
                 else
                 {
                     if (idx == hover && it.Key != Selected)
-                        using (var path = SetUi.Round(new RectangleF(10, y + 1, Width - 20, h - 2), 8))
+                        using (var path = SetUi.Round(new RectangleF(10, y + 1, Width - 20, h - 2), 7))
                         using (var b = new SolidBrush(SetUi.HoverFill))
                             g.FillPath(b, path);
                     PaintRow(g, it, y, h, false); // the selection pill is painted over this
@@ -1626,6 +1692,7 @@ namespace MacDock
         static void Prewarm()
         {
             if (instance != null && !instance.IsDisposed) return;
+            WarmInBackground(); // compile the page code and load the wallpaper previews meanwhile
             try
             {
                 var sw = Stopwatch.StartNew();
@@ -1847,6 +1914,7 @@ namespace MacDock
             page("island", "Dynamic Island", "\uEA8F", Color.FromArgb(90, 90, 96));
             page("island-nowplaying", "Now Playing", "", Color.FromArgb(255, 45, 85));
             page("island-siri", "Siri","", Color.FromArgb(94, 92, 230));
+            page("phone", "Phone notifications", "E8EA", Color.FromArgb(48, 209, 88));
             section("Tools");
             page("capture", "Screenshots & Recording", "\uE722", Color.FromArgb(10, 132, 255));
             page("shortcuts", "Shortcuts & Gestures", "\uE765", Color.FromArgb(99, 99, 106));
@@ -1876,7 +1944,7 @@ namespace MacDock
             side.Selected = ParentOf(key);
             side.Reveal(side.Selected);
             side.Invalidate();
-            Bitmap from = null, to = null;
+            Bitmap from = null;
             bool fade = IsHandleCreated && Visible && viewport.Width > 0 && viewport.Height > 0 && key != current;
             var switching = Stopwatch.StartNew();
             if (fade)
@@ -1884,55 +1952,65 @@ namespace MacDock
                 from = ViewportImage();
                 fade = from != null;
             }
+            long tFrom = switching.ElapsedMilliseconds;
             HideFade();
-            if (fade) SendMessage(viewport.Handle, 0x000B, IntPtr.Zero, IntPtr.Zero); // WM_SETREDRAW off: build without flicker
+            // The old page stays on screen as a cover while the new one is built and drawn beneath it, then fades away.
+            if (fade) { fade = Cover(from); if (fade) SendMessage(viewport.Handle, 0x000B, IntPtr.Zero, IntPtr.Zero); } // WM_SETREDRAW off: build without flicker
             if (record || !pageScroll.TryGetValue(key, out returnTo)) returnTo = 0;
             // Back / forward and sub-pages push like System Settings; choosing another category only cross-fades.
             int enter = navDir != 0 ? navDir : ParentOf(current) != ParentOf(key) ? 0 : Depth(key) > Depth(current) ? 1 : Depth(key) < Depth(current) ? -1 : 0;
             navDir = 0;
             string titleBefore = fade ? ShownTitle() : null;
             BuildPage(key);
+            long tBuilt = switching.ElapsedMilliseconds;
             if (fade)
             {
                 SendMessage(viewport.Handle, 0x000B, (IntPtr)1, IntPtr.Zero);
-                to = GpuSurface.Usable ? VisibleImage() : ViewportImage();
+                viewport.Invalidate(true); viewport.Update(); // the new page paints now, under the cover
+                StartFade(enter, titleBefore);
             }
-            if (fade && from != null && to != null) StartFade(from, to, enter, titleBefore);
-            else { if (from != null) from.Dispose(); if (to != null) to.Dispose(); viewport.Invalidate(true); }
-            if (fade) Program.Log("SET switch " + key + " ready in " + switching.ElapsedMilliseconds + " ms");
+            else { if (from != null) from.Dispose(); viewport.Invalidate(true); }
+            long tPainted = switching.ElapsedMilliseconds;
+                        if (fade) Program.Log("SET switch " + key + " ready in " + switching.ElapsedMilliseconds + " ms (old page picture " + tFrom + ", build " + (tBuilt - tFrom) + ", paint " + (tPainted - tBuilt) + ")");
             Invalidate(new Rectangle(SideW, 0, Width - SideW, TopH));
         }
 
         [System.Runtime.InteropServices.DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr h, int msg, IntPtr w, IntPtr l);
-        // Clean cross-fade between category pages: old and new pages are snapshotted and blended on a cover; no layout is animated.
-        SetGpuView fadeView, fadeCover; // fadeCover = fadeView while a fade runs
+        // Cross-fade between pages: the old page, as a picture in a layered window over the viewport, fades (and, for back / forward
+        // and sub-pages, moves a little) while the live new page shows through.
+        SetCover fadeCover;
+        Bitmap coverPicture;
         FrameTimer fadeTimer;
 
         int fadeDir, navDir; Stopwatch fadeClock; string titleWas; float titleOld, titleNew;
-        const double FadeMs = 150, PushMs = 220; // short, as in System Settings
-        const float PushOld = 24, PushNew = 36; // how far the leaving and arriving pages travel
+        const double FadeMs = 100, PushMs = 200; // short, as in System Settings
+        const float PushOld = 24; // how far the leaving page travels
 
         string ShownTitle() { return current == "search" ? "Search results" : TitleOf(current); }
 
-        // enter: 1 into a sub-page (comes from the right), -1 back out of it (from the left), 0 another category.
-        void StartFade(Bitmap from, Bitmap to, int enter, string title)
+        bool Cover(Bitmap from)
         {
-            if (fadeView == null)
+            try
             {
-                fadeView = new SetGpuView { Visible = false };
-                Controls.Add(fadeView);
+                coverPicture = from;
+                fadeCover = new SetCover(from, viewport.RectangleToScreen(viewport.ClientRectangle));
+                fadeCover.Show(this); // owned: it stays with this window
+                return true;
+            }
+            catch (Exception ex) { Program.Log(ex); HideFade(); if (from != null) from.Dispose(); return false; }
+        }
+
+        // enter: 1 into a sub-page (the old one leaves to the left), -1 back out of it (to the right), 0 another category.
+        void StartFade(int enter, string title)
+        {
+            if (fadeTimer == null)
+            {
                 fadeTimer = new FrameTimer(this); // one step per monitor refresh
                 fadeTimer.Tick += FadeStep;
                 Disposed += (s, e) => fadeTimer.Dispose();
             }
             fadeDir = Motion.Reduced ? 0 : enter;
             titleWas = title; titleOld = 1; titleNew = 0;
-            fadeView.Under = from; fadeView.Over = to; fadeView.Alpha = 0; fadeView.Bounds = viewport.Bounds;
-            fadeView.OverX = fadeDir * PushNew; fadeView.OverY = 0; fadeView.UnderAlpha = 1; fadeView.UnderX = 0;
-            fadeCover = fadeView;
-            fadeView.Visible = true;
-            fadeView.BringToFront();
-            fadeView.Update();
             fadeClock = null; // starts with the first frame
             fadeTimer.Start();
         }
@@ -1944,34 +2022,27 @@ namespace MacDock
             if (fadeClock == null) fadeClock = Stopwatch.StartNew();
             double t = Math.Min(1.0, fadeClock.Elapsed.TotalMilliseconds / (fadeDir != 0 ? PushMs : FadeMs)), k = 1 - (1 - t) * (1 - t) * (1 - t);
             bool done = t >= 1;
-            // The old page and title are mostly gone before the new ones show, so text never doubles up.
             float leaving = (float)Math.Max(0, 1 - t / 0.45), arriving = (float)Math.Max(0, (t - 0.2) / 0.8);
             arriving = 1 - (1 - arriving) * (1 - arriving);
-            fadeView.UnderAlpha = fadeDir != 0 ? leaving : 1;
-            fadeView.UnderX = -fadeDir * PushOld * (float)k;
-            fadeView.Alpha = fadeDir != 0 ? arriving : (float)k;
-            fadeView.OverX = fadeDir * PushNew * (float)(1 - k);
             titleOld = leaving; titleNew = arriving;
+            // The old page is mostly gone early in a push, so text never doubles up; a plain category change just fades it.
+            double seen = fadeDir != 0 ? leaving : 1 - k;
+            fadeCover.Show((int)Math.Round(-fadeDir * PushOld * k), (byte)Math.Round(255 * Math.Max(0, Math.Min(1, seen))));
             Invalidate(TitleRect());
             Update();
             if (benching) { if (pushTick != null && t > 0) bPush.Add(pushTick.Elapsed.TotalMilliseconds); pushTick = done ? null : Stopwatch.StartNew(); }
-            fadeView.Invalidate();
-            fadeView.Update();
-            if (done) { HideFade(); viewport.Invalidate(true); }
+            if (done) HideFade();
         }
 
         void HideFade()
         {
             if (fadeCover == null) return;
-            fadeCover = null;
+            var cover = fadeCover; fadeCover = null;
             titleWas = null;
             Invalidate(TitleRect());
-            fadeTimer.Stop();
-            Bitmap a = fadeView.Under, b = fadeView.Over;
-            fadeView.Visible = false;
-            fadeView.Clear();
-            if (a != null) a.Dispose();
-            if (b != null) b.Dispose();
+            if (fadeTimer != null) fadeTimer.Stop();
+            cover.Close(); cover.Dispose();
+            if (coverPicture != null) { coverPicture.Dispose(); coverPicture = null; }
         }
 
         // Pages reached from a row on another page. The sidebar keeps the parent selected; Back returns to it.
@@ -2265,10 +2336,10 @@ namespace MacDock
             lines.Add("refresh interval ms: " + refMs.ToString("0.00") + " (" + (1000.0 / refMs).ToString("0") + " Hz); window " + f.Width + "x" + f.Height);
             benching = true;
             foreach (bool nosnap in new[] { false })
-                foreach (string page in new[] { "wallpaper", "wallpaper-aerial", "widgets" })
+                foreach (string page in new[] { "wallpaper", "wallpaper-credits", "widgets", "island" })
                 {
                     NoSnap = nosnap;
-                    try { f.GoTo(page, false); } catch (Exception ex) { lines.Add("page " + page + " not built outside the dock: " + ex.Message); continue; } pump(1500);
+                    try { if (page == "wallpaper-credits") f.openCredits = "Stills: Featured"; f.GoTo(page, false); } catch (Exception ex) { lines.Add("page " + page + " not built outside the dock: " + ex.Message); continue; } pump(1500);
                     bGap.Clear(); bCost.Clear(); bPaint.Clear();
                     if (f.body.Height > f.viewport.Height) { f.DropPageBitmap(); var one = Stopwatch.StartNew(); f.PageSnapshot(); double full = one.Elapsed.TotalMilliseconds; foreach (Control k in f.body.Controls) if (k is SetWallGrid) { k.Invalidate(); break; } one.Restart(); f.PageSnapshot(); lines.Add("snapshot " + page + ": whole page " + full.ToString("0") + " ms, after one part changed " + one.Elapsed.TotalMilliseconds.ToString("0.0") + " ms"); }
                     // a fast flick: 5 wheel notches per 16 ms frame-ish for ~1.2 s, then down/up
@@ -3274,7 +3345,8 @@ namespace MacDock
                     Toggle(c, "Arrows next to network speed", SetCfg.GetBool("stats-net-arrows", true), v => SetCfg.SetBool("stats-net-arrows", v));
                     Toggle(c, "Temperature", SetCfg.GetBool("stats-temp", false), v => SetCfg.SetBool("stats-temp", v));
                     Toggle(c, "Weather as text with the readouts", SetCfg.GetBool("stats-weather", false), v => SetCfg.SetBool("stats-weather", v));
-                    Note("Click a readout to open Task Manager.");
+                    Toggle(c, "Use Activity Monitor", SetCfg.GetBool("taskmgr-own", true), v => SetCfg.SetBool("taskmgr-own", v));
+                    Note("Click a readout to open Activity Monitor (Windows' Task Manager when the switch is off).");
                     break;
 
                 case "menubar-order":
@@ -3341,6 +3413,7 @@ namespace MacDock
                 case "island-advanced": IslandAdvancedPage(); break;
 
                 case "capture": CapturePage(); break;
+                case "phone": PhonePage(); break;
                 case "screensaver": ScreensaverPage(); break;
 
                 case "widgets":
@@ -3482,7 +3555,7 @@ namespace MacDock
 
         string Query { get { return searchPlaceholder ? "" : search.Text.Trim(); } }
 
-        static readonly string[] OwnPages = { "general", "appearance", "icons", "menubar-readouts", "menubar-order", "wallpaper", "wallpaper-online", "wallpaper-aerial", "wallpaper-credits", "wallpaper-auto", "wallpaper-location", "dock", "windows", "launchpad", "widgets", "capture", "screensaver", "menubar", "tray", "island", "island-widgets", "island-nowplaying", "island-alerts", "island-popups", "island-gestures", "island-internet", "island-siri", "island-advanced", "controlcenter", "touchpad", "shortcuts", "advanced", "about", "profile", "sys-files", "sys-about" };
+        static readonly string[] OwnPages = { "general", "appearance", "icons", "menubar-readouts", "menubar-order", "wallpaper", "wallpaper-online", "wallpaper-aerial", "wallpaper-credits", "wallpaper-auto", "wallpaper-location", "dock", "windows", "launchpad", "widgets", "capture", "screensaver", "menubar", "tray", "island", "island-widgets", "island-nowplaying", "island-alerts", "island-popups", "island-gestures", "island-internet", "island-siri", "island-advanced", "phone", "controlcenter", "touchpad", "shortcuts", "advanced", "about", "profile", "sys-files", "sys-about" };
 
         // Rows of the Windows pages that are built from live queries, listed here so searching never has to run those queries.
         static readonly string[] LiveRows = {

@@ -45,10 +45,32 @@ namespace MacDock
         public static List<string> Readable(int kind) { return All(kind).Where(d => Reachable(Path.GetPathRoot(d))).ToList(); }
 
         // The file in the first reachable folder that has it; null when none does.
+        // Looked up hundreds of times per Settings rebuild: remember each answer briefly (cleared whenever a download changes).
+        // One listing of each download folder instead of one file lookup per picture: with hundreds of pictures on a slow or
+        // busy drive the lookups alone took a large part of a second every time a Wallpaper page was built.
+        sealed class Listing { public int At; public Dictionary<string, string> Files; }
+        static readonly Dictionary<int, Listing> found = new Dictionary<int, Listing>();
+        public static void Forget() { lock (found) found.Clear(); }
+
         public static string Find(int kind, string name)
         {
-            foreach (string dir in Readable(kind)) { string path = Path.Combine(dir, name); if (System.IO.File.Exists(path)) return path; }
-            return null;
+            Listing l;
+            lock (found) found.TryGetValue(kind, out l);
+            if (l == null || unchecked(Environment.TickCount - l.At) >= 3000)
+            {
+                var files = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                foreach (string dir in Readable(kind))
+                    try
+                    {
+                        if (!Directory.Exists(dir)) continue;
+                        foreach (string path in Directory.EnumerateFiles(dir)) { string n = Path.GetFileName(path); if (!files.ContainsKey(n)) files[n] = path; }
+                    }
+                    catch (Exception ex) { Program.Log(ex); }
+                l = new Listing { At = Environment.TickCount, Files = files };
+                lock (found) found[kind] = l;
+            }
+            string result;
+            return l.Files.TryGetValue(name, out result) ? result : null;
         }
 
         // True when the file sits directly in one of MacDock's download folders: the only files it may delete.

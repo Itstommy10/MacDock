@@ -27,7 +27,7 @@ namespace MacDock
             string s = (input ?? "").Trim().TrimEnd('=', ' ', '?');
             if (s.Length == 0 || s.Length > 200) return null;
             if (TranslateRx.IsMatch(s)) { note = NetCfg.Calc ? "Press Return to translate (sent to MyMemory)" : NetCfg.Blocked; return null; }
-            string r = Convert(s, out note);
+            string r = ZoneAnswers.Answer(s, out note) ?? Convert(s, out note);
             if (r != null || note.Length > 0) return r;
             double v;
             if (!Math_(s, out v)) return null;

@@ -94,8 +94,8 @@ namespace MacDock
         bool popDriveGone;
         Action popDriveEject, popDriveOpen;
 
-        int ToastWidth { get { return toastKind == ToastDrive ? 420 : toastKind == ToastDisplays ? 360 : 320; } }
-        int ToastHeight { get { return toastKind == ToastDrive ? 64 : toastKind == ToastDisplays ? DisplayPopHeight : 48; } }
+        int ToastWidth { get { return toastKind == ToastBtPair ? BtPairWidth : toastKind == ToastDrive ? 420 : toastKind == ToastDisplays ? 360 : 320; } }
+        int ToastHeight { get { return toastKind == ToastBtPair ? BtPairHeight : toastKind == ToastDrive ? 64 : toastKind == ToastDisplays ? DisplayPopHeight : 48; } }
 
         // ---------- detection (hub thread) ----------
 

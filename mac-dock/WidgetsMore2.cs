@@ -82,7 +82,7 @@ namespace MacDock
             MediaInfo m = Feed.Media;
             var l = new List<WidgetRow> { WidgetRow.Title("Now Playing") };
             if (m == null) { l.Add(WidgetRow.Line("Nothing is playing", "")); return l; }
-            l.Add(WidgetRow.Entry(m.Art, Clean(m.Title), "", null));
+            l.Add(WidgetRow.Entry(m.Art, Clean(m.Title), "", MediaFeed.OpenPlaying));
             if (!string.IsNullOrEmpty(m.Artist)) l.Add(WidgetRow.Line(Clean(m.Artist), ""));
             l.Add(WidgetRow.Buttons(B("Previous", MediaFeed.Previous), B(m.Playing ? "Pause" : "Play", MediaFeed.TogglePlayPause), B("Next", MediaFeed.Next)));
             return l;

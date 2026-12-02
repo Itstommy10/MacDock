@@ -227,6 +227,7 @@ namespace MacDock
             float tx = ax + art + 10 * Ds, visW = 28 * Ds, tw = card.Right - tx - visW - 18;
             DrawRich(g, Typography.Safe(m.Title ?? ""), Typography.FontFor(boldFont, Typography.Safe(m.Title ?? "")), white, new RectangleF(tx, ay, tw, 20 * Ds), left);
             DrawRich(g, Typography.Safe(m.Artist ?? ""), Typography.FontFor(nameFont, Typography.Safe(m.Artist ?? "")), gray, new RectangleF(tx, ay + 18 * Ds, tw, 18 * Ds), left);
+            hits.Add(new Hit { Rect = Rectangle.Round(new RectangleF(ax, ay, tx + tw - ax, art)), Click = MediaFeed.OpenPlaying });
             DrawVisualizer(g, new RectangleF(card.Right - 10 - visW, ay + art / 2f - 10 * Ds, visW, 20 * Ds), alpha);
 
             float cy = ay + art + 2 * Ds;

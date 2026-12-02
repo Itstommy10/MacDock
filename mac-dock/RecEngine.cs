@@ -249,6 +249,7 @@ namespace MacDock
                     {
                         if (frame == null) return;
                         size = frame.ContentSize;
+                        if (o.Window != IntPtr.Zero && size.Width > 0 && size.Height > 0 && (size.Width != poolSize.Width || size.Height != poolSize.Height)) Blank(latest); // clear before the copy, so this frame survives
                         Guid texIid = new Guid("6f15aaf2-d208-4e89-9ab4-489535d34f9c"); // ID3D11Texture2D
                         IntPtr src;
                         Check(((IDxgiAccess)(object)frame.Surface).GetInterface(ref texIid, out src), "Frame");
@@ -263,7 +264,6 @@ namespace MacDock
                     {
                         poolSize = size; // the window was resized: the video keeps its size, the rest stays black
                         sender.Recreate(winrtDevice, DirectXPixelFormat.B8G8R8A8UIntNormalized, 2, size);
-                        Blank(latest);
                     }
                 }
                 arrived.Set();

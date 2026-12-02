@@ -227,6 +227,7 @@ namespace MacDock
             Blur(); surface.Present(Handle, Left, Top);
             clock.Reset(); frames.Start();
             Program.Log("Stack editor " + host.Item.Id + " at " + Bounds);
+            DeckBuild();
             if (!Glide(false)) { Arrive(); return; }
             FanGpu first = gpu;
             Later(DeskGlide.Lead, () => { if (!closing && gpu == first) DeskGlide.Swap(first, true, host); });

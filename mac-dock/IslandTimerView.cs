@@ -12,7 +12,7 @@ namespace MacDock
     sealed partial class IslandForm
     {
         const float PanelCorner = 34;
-        const double TimerZeta = 0.82, TimerHop = 0.26; // a slight overshoot; the pause as a pill between ruler and countdown
+        const double TimerZeta = 1.0, TimerHop = 0.26; // no overshoot; the pause as a pill between ruler and countdown
 
         float corner = PanelCorner;          // the shell's largest corner radius, eased between the panel's and the timer's
         bool timerShape;                     // the timer view is open, or still closing

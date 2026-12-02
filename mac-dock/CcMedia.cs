@@ -480,6 +480,7 @@ namespace MacDock
                     small.Width + (v.ArtBox.Width - small.Width) * f, small.Height + (v.ArtBox.Height - small.Height) * f);
                 surface.BlendBilinear(box.Width < v.ArtSide * 0.6f ? v.CoverHalf : v.Cover, box);
             }
+            if (tileFx != null && full >= 0.999f && !v.Moving) tileFx.Apply(surface, 1, new Rectangle(0, 0, Width, Height));
             surface.Present(Handle, Left, Top);
         }
 
@@ -624,7 +625,7 @@ namespace MacDock
                 if (v.Sheet == "focus") // as in macOS: the title at the left and no back button; a click on it closes
                 {
                     MediaText(g, "Focus", semibold, fg, new RectangleF(f.Left + Sx(16), hy - Sx(11), f.Width - Sx(32), Sx(22)), StringAlignment.Near);
-                    v.Hits.Add(new KeyValuePair<Rectangle, Action>(new Rectangle(f.Left, f.Top, f.Width, Sx(46)), CollapseMedia));
+                    v.Hits.Add(new KeyValuePair<Rectangle, Action>(new Rectangle(f.Left, f.Top, f.Width - Sx(66), Sx(46)), CollapseMedia));
                     DrawSheet(g, fg, dim);
                     return;
                 }
@@ -661,6 +662,13 @@ namespace MacDock
 
             MediaText(g, m != null && !string.IsNullOrEmpty(m.Title) ? m.Title : "Not Playing", semibold, fg, new RectangleF(left, y, w, Sx(22)), StringAlignment.Center);
             MediaText(g, m == null ? "" : m.Artist, body, dim, new RectangleF(left, y + Sx(22), w, Sx(20)), StringAlignment.Center);
+
+            if (m != null)
+            {
+                Action open = () => { BeginClose(); MediaFeed.OpenPlaying(); };
+                if (!v.Slides) v.Hits.Add(new KeyValuePair<Rectangle, Action>(v.ArtBox, open));
+                v.Hits.Add(new KeyValuePair<Rectangle, Action>(new Rectangle(left, y, w, Sx(42)), open));
+            }
 
             y += Sx(56);
             double dur = t == null ? 0 : t.Duration, pos = t == null ? 0 : v.Scrubbing ? v.ScrubAt * dur : t.Now;

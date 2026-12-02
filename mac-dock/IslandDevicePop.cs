@@ -95,6 +95,7 @@ namespace MacDock
             HubToggle(c, "Bluetooth connect and disconnect", "island-devpop-bt", true);
             HubToggle(c, "Low battery on devices", "island-devpop-battery", true);
             HubToggle(c, "Audio output switched", "island-devpop-audio", true);
+            HubToggle(c, "Bluetooth pairing requests", "island-btpair", true);
             HubToggle(c, "Device battery levels", "island-battery", true);
             Note("Pops open for new devices, low batteries and audio changes.");
             MorePopupSettings();

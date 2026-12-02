@@ -21,7 +21,7 @@ namespace MacDock
     // Immutable snapshot handed from the worker to the UI thread.
     sealed class GlanceData
     {
-        public int Cpu = -1, Ram = -1;
+        public int Cpu = -1, Ram = -1, Gpu = -1;
         public long Down = -1, Up = -1;
         public List<BtBattery> Bt = new List<BtBattery>();
         public List<CapUse> Uses = new List<CapUse>();
@@ -90,6 +90,7 @@ namespace MacDock
                     if (!fresh && now > lastAt && rx >= rx0 && tx >= tx0) { d.Down = (rx - rx0) * 1000 / (now - lastAt); d.Up = (tx - tx0) * 1000 / (now - lastAt); }
                     rx0 = rx; tx0 = tx; lastAt = now;
 
+                    if (PlusCfg.On("gpu") && IslandCfg.GlanceOn) d.Gpu = GpuLoad.Read();
                     d.Bt = bt;
                     d.Uses = Data.Uses;
                     if (IslandCfg.PrivacyAppsOn) d.Uses = PrivacyScan.Run(); else d.Uses = new List<CapUse>();
@@ -209,11 +210,13 @@ namespace MacDock
             using (var fb = new SolidBrush(A(Color.FromArgb(24, 255, 255, 255), alpha)))
                 g.FillPath(fb, path);
 
-            float w = card.Width / 4f;
+            bool gpu = PlusCfg.On("gpu") && d.Gpu >= 0;
+            float w = card.Width / (gpu ? 5f : 4f);
             DrawStat(g, card.Left, top, w, "cpu", Color.FromArgb(10, 132, 255), d.Cpu < 0 ? "–" : d.Cpu + "%", white, alpha);
             DrawStat(g, card.Left + w, top, w, "memorychip", Color.FromArgb(191, 90, 242), d.Ram < 0 ? "–" : d.Ram + "%", white, alpha);
             DrawStat(g, card.Left + 2 * w, top, w, "arrow.down", Color.FromArgb(48, 209, 88), d.Down < 0 ? "–" : SystemInfo.Speed(d.Down), white, alpha);
             DrawStat(g, card.Left + 3 * w, top, w, "arrow.up", Color.FromArgb(255, 159, 10), d.Up < 0 ? "–" : SystemInfo.Speed(d.Up), white, alpha);
+            if (gpu) DrawStat(g, card.Left + 4 * w, top, w, "gpu", Color.FromArgb(255, 55, 95), d.Gpu + "%", white, alpha);
 
             if (d.Bt.Count > 0)
             {

@@ -168,7 +168,7 @@ namespace MacDock
             }
         }
 
-        static void Tell() { var h = Changed; if (h != null) h(); }
+        static void Tell() { WpPlace.Forget(); var h = Changed; if (h != null) h(); }
 
         // Download or resume; four at a time (two from Wikimedia), the rest wait.
         public static void Start(IEnumerable<Photo> wanted)

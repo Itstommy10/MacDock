@@ -98,11 +98,11 @@ namespace MacDock
         // Maximizing or restoring the Settings window ('change', which also repaints it; UI thread): a picture of the window
         // as it was grows or shrinks to the new size on the graphics card while the real window, hidden, changes and paints
         // underneath; it is shown once the picture is there. No black, no fade. False: the caller changes the window itself.
-        public static bool Zoom(IntPtr hwnd, Action change)
+        public static bool Zoom(IntPtr hwnd, Action change, Rectangle target = default(Rectangle))
         {
             GenieOverlay o = overlay;
             if (o == null || !SetCfg.GetBool("genie", true) || Fullscreen.Active || !o.CanZoom) return false;
-            return Post(() => { if (!o.Zoom(hwnd, change)) { var d = DockForm.Instance; if (d != null) d.BeginInvoke(change); } });
+            return Post(() => { if (!o.Zoom(hwnd, change, target)) { var d = DockForm.Instance; if (d != null) d.BeginInvoke(change); } });
         }
         public static void Install()
         {
@@ -346,7 +346,7 @@ namespace MacDock
             }
             catch (Exception ex) { Program.Log(ex); return false; }
         }
-        static bool IsSettings(IntPtr hwnd) { return hwnd != IntPtr.Zero && hwnd == SettingsForm.Window; }
+        static bool IsSettings(IntPtr hwnd) { return hwnd != IntPtr.Zero && (hwnd == SettingsForm.Window || hwnd == TaskMgr.WindowHandle); } // Settings and Activity Monitor
 
         static void OnEvent(IntPtr h, uint ev, IntPtr hwnd, int idObject, int idChild, uint thread, uint time)
         {
@@ -1168,14 +1168,15 @@ namespace MacDock
         // ---- maximize / restore of the Settings window (see Genie.Zoom): phases 10 still picture shown, 11 window changing,
         // then removed in one step
         Action zoomChange;
-        Rectangle zoomFrom;
+        Rectangle zoomFrom, glideTo;
+        long glideStart;
         volatile bool zoomChanged;
 
         public bool CanZoom { get { return !running && UseGpu; } }
 
         void SetShown(IntPtr hwnd, bool shown) { int v = shown ? 0 : 1; DwmSetWindowAttribute(hwnd, 13, ref v, 4); }
 
-        public bool Zoom(IntPtr hwnd, Action change)
+        public bool Zoom(IntPtr hwnd, Action change, Rectangle target)
         {
             Rectangle from;
             if (running || !UseGpu || !Genie.VisibleRect(hwnd, out from)) return false;
@@ -1189,7 +1190,8 @@ namespace MacDock
             try { gpu.Still(s.Bits[0], s, screen, from, dock != null && dock.IsHandleCreated ? dock.Handle : new IntPtr(-1)); }
             catch (Exception ex) { Program.Log(ex); s.Dispose(); return false; }
             source = hwnd; snap = s; keepSnap = false; minimizing = false; onGpu = false;
-            running = true; phase = 10; zoomChange = change; zoomFrom = from; zoomChanged = false;
+            running = true; phase = 10; zoomChange = change; zoomFrom = from; zoomChanged = false; glideTo = target;
+            glideStart = -1;
             clock.Restart();
             vsync.Wake();
             watchdog.Stop();
@@ -1204,6 +1206,8 @@ namespace MacDock
                 if (!gpu.Committed && clock.ElapsedMilliseconds < 120) return;
                 DwmFlush(); // the picture is on screen: the window under it may go
                 SetShown(source, false);
+                // The picture starts gliding at once, while the window changes underneath it.
+                if (!glideTo.IsEmpty && Motion.Scale > 0) { glideStart = clock.ElapsedMilliseconds; gpu.Glide(zoomFrom, glideTo, (int)(280 * Motion.Scale)); }
                 Action change = zoomChange; zoomChange = null;
                 DockForm dock = DockForm.Instance;
                 phase = 11;
@@ -1215,11 +1219,14 @@ namespace MacDock
                 if (!zoomChanged) return;
                 if (!Genie.VisibleRect(source, out to)) { Cancel(); return; }
                 to = Rectangle.Intersect(to, screen);
+                if (glideStart >= 0 && clock.ElapsedMilliseconds - glideStart < (int)(280 * Motion.Scale)) return; // let the glide finish
                 // No animation of the picture: stretching it to the new shape distorts everything in it, and fading it
                 // over the new layout shows two windows at once. It covers the change, then gives way in one step.
                 SetShown(source, true);
                 var form = Control.FromHandle(source) as SettingsForm;
                 if (form != null) form.BeginInvoke(new Action(form.ZoomDone));
+                var amon = Control.FromHandle(source) as TaskMgr;
+                if (amon != null) amon.BeginInvoke(new Action(amon.ZoomDone));
                 DwmFlush(); // the real window is on screen under the picture
                 Program.Log(string.Format("GENIE zoom {0}x{1} to {2}x{3}, window ready after {4} ms", zoomFrom.Width, zoomFrom.Height, to.Width, to.Height, clock.ElapsedMilliseconds));
                 Cancel();

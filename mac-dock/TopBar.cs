@@ -197,7 +197,7 @@ namespace MacDock
             else
             {
                 sliding.Clear(new Rectangle(0, 0, sliding.Width, sliding.Height));
-                sliding.Copy(surface, new Point(0, top), new Rectangle(0, top, box.Width, box.Height));
+                sliding.Copy(rowFx == null ? surface : rowFx.Compose(surface, 1), new Point(0, top), new Rectangle(0, 0, box.Width, box.Height)); // with the pointer's light and press
             }
             whole.Offset(0, top);
             LiveBlur.Set(this, new GlassShape(whole, Radius));
@@ -212,9 +212,25 @@ namespace MacDock
             return new Point(p.X - box.X, p.Y - box.Y);
         }
 
+        // Rows react to the pointer like the desktop widgets.
+        PressFx rowFx;
+        PressFx RowFx { get { return rowFx ?? (rowFx = new PressFx(this, p => RowArea(p), () => { if (!closing && shown >= 0.999) Push(); }) { AlwaysHand = true, Radii = r => 5 }); } }
+
+        RectangleF? RowArea(PointF p)
+        {
+            int i = closing ? -1 : RowAt(Point.Round(p));
+            if (i < 0 || entries[i].Separator || entries[i].Disabled) return null;
+            return new RectangleF(6, rows[i].Top, box.Width - 12, rows[i].Height);
+        }
+
+        protected override void OnMouseMove(MouseEventArgs e) { base.OnMouseMove(e); RowFx.Move(CursorInMenu()); }
+        protected override void OnMouseDown(MouseEventArgs e) { base.OnMouseDown(e); if (e.Button == MouseButtons.Left) RowFx.Down(CursorInMenu()); }
+        protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); if (rowFx != null) rowFx.Leave(); }
+
         protected override void OnMouseUp(MouseEventArgs e)
         {
             base.OnMouseUp(e);
+            if (rowFx != null) rowFx.Up();
             if (e.Button != MouseButtons.Left) return;
 
             int index = RowAt(CursorInMenu());
@@ -241,6 +257,7 @@ namespace MacDock
             if (disposing)
             {
                 timer.Dispose();
+                if (rowFx != null) rowFx.Dispose();
                 if (surface != null) surface.Dispose();
                 if (sliding != null) sliding.Dispose();
                 if (backdrop != null) backdrop.Dispose();
@@ -995,7 +1012,7 @@ namespace MacDock
                 else Typography.DrawTabular(g, parts[pi], pf[pi], white, sx, 0, BarHeight - 1);
                 sx += ws[pi];
             }
-            AddHit(id, right - 6, total + 12, () => Process.Start("taskmgr.exe"));
+            AddHit(id, right - 6, total + 12, () => { if (id == "stats") TaskMgr.Open(0); else if (id == "netspeed") TaskMgr.Open(3); else Process.Start("taskmgr.exe"); });
             right -= 12;
             };
             blocks["netspeed"] = () =>

@@ -78,6 +78,18 @@ namespace MacDock
         {
             More("siri", 21, () => SiriOn, DrawSiriCard);
             IslandSheet.Register("siri", () => new SiriView());
+            var warm = new System.Windows.Forms.Timer { Interval = 9000 };
+            warm.Tick += (s, e) =>
+            {
+                if (IslandSheet.IsOpen || moving) return; // not while something is animating: try again later
+                warm.Dispose();
+                if (!SiriOn) return;
+                var w = System.Diagnostics.Stopwatch.StartNew();
+                try { sheetOwner = this; IslandSheet.Prewarm("siri", (int)CompactW, IdleH, Ds); }
+                catch (Exception ex) { Program.Log("Siri prewarm: " + ex.Message); }
+                Program.Log("Siri prewarm " + w.ElapsedMilliseconds + " ms");
+            };
+            warm.Start();
             ThreadPool.QueueUserWorkItem(_ => Program.Log("Siri models folder: " + SiriModels.Dir)); // also moves files an older build left in the install folder
         }
 

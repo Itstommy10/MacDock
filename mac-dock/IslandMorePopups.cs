@@ -129,6 +129,7 @@ namespace MacDock
             try { CheckMicMute(); } catch { }
             try { CheckRecordingPop(); } catch { }
             try { CheckFull(); } catch { }
+            try { CheckLoad(); } catch { }  try { CheckSports(); } catch { }
             try { CheckLayout(); } catch { }
             try { CheckTrack(); } catch { }
             try { CheckPendingBt(); } catch { }
@@ -233,7 +234,7 @@ namespace MacDock
         {
             if (!SystemInfo.HasBattery) return;
             int now = SystemInfo.OnAc && SystemInfo.BatteryPercent >= 100 ? 1 : 0;
-            if (lastFull == 0 && now == 1 && MorePopCfg.On("full")) MorePop("Fully charged", "100%", "battery.full", PopGreen);
+            if (lastFull == 0 && now == 1 && MorePopCfg.On("full")) MorePop("Fully charged", PlusCfg.On("battery-10") ? "You can unplug" : "100%", "battery.full", PopGreen);
             lastFull = now;
         }
 
@@ -456,6 +457,26 @@ namespace MacDock
                 case "eject":
                     Solid(g, b, p, 2f, 0, -8f, 8.5f, 2f, -8.5f, 2f);
                     using (var bar = Round(-8.5f, 5.5f, 17f, 3.6f, 1.6f)) g.FillPath(b, bar);
+                    break;
+                case "sportscourt":
+                    using (var o = Round(-10.5f, -7f, 21f, 14f, 2.8f)) g.DrawPath(p, o);
+                    g.DrawLine(p, 0, -7f, 0, 7f);
+                    g.DrawEllipse(p, -3f, -3f, 6f, 6f);
+                    break;
+                case "eyedropper":
+                    g.DrawLines(p, Pts(1f, -4f, -7f, 4f, -8f, 8f, -4f, 7f, 4f, -1f));
+                    g.DrawLine(p, -1f, -6f, 6f, 1f);
+                    g.FillEllipse(b, 2f, -10f, 8f, 8f);
+                    break;
+                case "text.viewfinder":
+                    g.DrawLines(p, Pts(-10f, -5f, -10f, -9f, -5f, -9f)); g.DrawLines(p, Pts(5f, -9f, 10f, -9f, 10f, -5f));
+                    g.DrawLines(p, Pts(-10f, 5f, -10f, 9f, -5f, 9f)); g.DrawLines(p, Pts(5f, 9f, 10f, 9f, 10f, 5f));
+                    for (int row = -1; row <= 1; row++) g.DrawLine(p, -5f, row * 3.8f, row == 1 ? 1f : 5f, row * 3.8f);
+                    break;
+                case "gpu": // a card with a fan
+                    using (var o = Round(-10f, -6.5f, 20f, 13f, 2.6f)) g.DrawPath(p, o);
+                    g.DrawEllipse(p, -1.5f, -3.5f, 7f, 7f);
+                    g.DrawLine(p, -6f, -2.5f, -6f, 2.5f);
                     break;
                 case "usb": // a plug: connector, body and cable
                     using (var tip = Round(-3.8f, -10f, 7.6f, 6f, 1f)) g.DrawPath(p, tip);

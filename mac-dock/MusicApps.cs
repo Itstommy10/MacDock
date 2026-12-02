@@ -60,6 +60,26 @@ namespace MacDock
             catch { return false; }
         }
 
+        static List<App> cache; static string cachedFor; static readonly object scanning = new object();
+
+        public static List<App> Cached(string chosen) { lock (scanning) return cache; }
+
+        // Scans (once per choice) on the calling thread, then reports done. Idempotent while a scan is running.
+        static bool scanRunning;
+        public static void Warm(string chosen, Action done = null)
+        {
+            lock (scanning) { if (cache != null) { if (done != null) done(); return; } if (scanRunning) return; scanRunning = true; }
+            var t = new System.Threading.Thread(() =>
+            {
+                List<App> found = null;
+                try { found = Find(chosen); } catch (Exception ex) { Program.Log(ex); }
+                lock (scanning) { if (found != null) { cache = found; cachedFor = chosen ?? ""; } scanRunning = false; }
+                if (found != null && done != null) done();
+            }) { IsBackground = true, Name = "music-apps" };
+            t.SetApartmentState(System.Threading.ApartmentState.STA);
+            t.Start();
+        }
+
         // Sorted by name, one entry per name; "chosen" is always listed.
         public static List<App> Find(string chosen)
         {

@@ -141,9 +141,33 @@ namespace MacDock
 
         Rectangle RowRect(int i) { return new Rectangle(V(20), V(112) + i * V(58), Width - V(40), V(52)); }
 
-        protected override void OnPaint(PaintEventArgs e)
+        PressFx fx;
+        PressFx Fx
         {
-            Graphics g = e.Graphics;
+            get
+            {
+                if (fx == null)
+                {
+                    fx = new PressFx(this, FxArea, Invalidate) { AlwaysHand = true };
+                    Disposed += (s, e) => fx.Dispose();
+                }
+                return fx;
+            }
+        }
+        RectangleF? FxArea(PointF p)
+        {
+            Point at = Point.Round(p);
+            int r = sending ? -1 : RowAt(at);
+            if (r >= 0) return RowRect(r);
+            if (cancelRect.Contains(at)) return cancelRect;
+            if (rescanRect.Contains(at)) return rescanRect;
+            return !sending && phoneRect.Contains(at) ? phoneRect : (RectangleF?)null;
+        }
+
+        protected override void OnPaint(PaintEventArgs e) { Fx.Paint(e, ClientSize, Draw); }
+
+        void Draw(Graphics g)
+        {
             g.SmoothingMode = SmoothingMode.AntiAlias;
             g.Clear(Panel);
             using (var p = new Pen(Line, 1)) g.DrawRectangle(p, 0, 0, Width - 1, Height - 1);
@@ -228,14 +252,16 @@ namespace MacDock
 
         protected override void OnMouseMove(MouseEventArgs e)
         {
+            Fx.Move(e.Location);
             int r = RowAt(e.Location), b = rescanRect.Contains(e.Location) ? 1 : cancelRect.Contains(e.Location) ? 2 : !sending && phoneRect.Contains(e.Location) ? 3 : -1;
             if (r != hoverRow || b != hoverBtn) { hoverRow = r; hoverBtn = b; Cursor = (r >= 0 || b >= 0) ? Cursors.Hand : Cursors.Default; Invalidate(); }
             base.OnMouseMove(e);
         }
-        protected override void OnMouseLeave(EventArgs e) { hoverRow = hoverBtn = -1; Invalidate(); base.OnMouseLeave(e); }
-        protected override void OnMouseDown(MouseEventArgs e) { pressRow = RowAt(e.Location); Invalidate(); base.OnMouseDown(e); }
+        protected override void OnMouseLeave(EventArgs e) { Fx.Leave(); hoverRow = hoverBtn = -1; Invalidate(); base.OnMouseLeave(e); }
+        protected override void OnMouseDown(MouseEventArgs e) { Fx.Down(e.Location); pressRow = RowAt(e.Location); Invalidate(); base.OnMouseDown(e); }
         protected override void OnMouseUp(MouseEventArgs e)
         {
+            Fx.Up();
             int r = RowAt(e.Location), pr = pressRow; pressRow = -1;
             if (cancelRect.Contains(e.Location)) { Close(); return; }
             if (rescanRect.Contains(e.Location)) { Rescan(); return; }

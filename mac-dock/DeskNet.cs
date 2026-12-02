@@ -603,6 +603,12 @@ namespace MacDock
             string title = m == null ? "Not Playing" : m.Title, artist = m == null ? "Nothing playing yet" : m.Artist;
             bool playing = m != null && m.Playing;
             var faint = Color.FromArgb(50, Ink);
+            if (m != null)
+            {
+                if (i.Size == 0) OpenOn(hits, new RectangleF(14, 14, 64, 64), new RectangleF(14, 83, 140, 32));
+                else if (i.Size == 1) OpenOn(hits, new RectangleF(14, 14, 136, 136), new RectangleF(164, 28, 136, 41));
+                else OpenOn(hits, new RectangleF(66, 16, 212, 212), new RectangleF(20, 236, 304, 40));
+            }
             if (i.Size == 0)
             {
                 AlbumArt(g, m, new RectangleF(14, 14, 64, 64), 10);
@@ -636,6 +642,7 @@ namespace MacDock
             MediaInfo m = MacDock.Feed.Media;
             T(g, "Apple Music", 13, true, MusicRed, 420, 24, 80, 18, StringAlignment.Far);
             AlbumArt(g, m, new RectangleF(100, 56, 320, 320), 20);
+            if (m != null) OpenOn(hits, new RectangleF(100, 56, 320, 320), new RectangleF(40, 386, 440, 52));
             T(g, m == null ? "Not Playing" : m.Title, 21, true, Ink, 40, 386, 440, 28, StringAlignment.Center);
             T(g, m == null ? "" : m.Artist, 15, false, MusicRed, 40, 416, 440, 22, StringAlignment.Center);
             Progress(g, new RectangleF(60, 450, 400, 6), Color.FromArgb(50, Ink), MusicRed, hits, true);

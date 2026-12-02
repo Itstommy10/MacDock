@@ -103,6 +103,7 @@ namespace MacDock
                 status = Rt.Get(Rt.CallAsync(custom, "PairAsync", Enum.ToObject(kinds, 15)), "Status").ToString();
             }
             catch (Exception ex) { status = (ex.InnerException ?? ex).Message; }
+            BtPrompt.End();
             Program.Log("BT pair " + name + ": " + status);
             bool ok = status == "Paired" || status == "AlreadyPaired";
             lock (Gate) { if (ok) { Found.Remove(id); State.Remove(id); } else State[id] = "Failed - retry"; Version++; }
@@ -112,6 +113,14 @@ namespace MacDock
         static void Answer(string name, object args)
         {
             string kind = Rt.Get(args, "PairingKind").ToString();
+            // The Island card first (Pair / Decline, code, PIN keypad); the old dialogs only when it cannot show one.
+            BtAsk ask = BtPrompt.Request(kind, name, Rt.Get(args, "Pin") as string ?? "");
+            if (ask != null)
+            {
+                if (kind == "DisplayPin") Rt.Call(args, "Accept");
+                else if (ask.Accepted) { if (kind == "ProvidePin") Rt.Call(args, "Accept", ask.Typed); else Rt.Call(args, "Accept"); }
+                return;
+            }
             if (kind == "ProvidePin")
             {
                 string typed = Microsoft.VisualBasic.Interaction.InputBox("Enter the PIN for " + name + ".", "Bluetooth Pairing");

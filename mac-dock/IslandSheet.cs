@@ -373,8 +373,8 @@ namespace MacDock
                 if (run != null) run();
                 return;
             }
-            sw.Step(tw, 19, closing ? 1.0 : 0.75, dt);
-            sh.Step(th, 19, closing ? 1.0 : 0.75, dt);
+            sw.Step(tw, view.Free ? 30 : 19, 1.0, dt);
+            sh.Step(th, view.Free ? 30 : 19, 1.0, dt);
             bool settled = !closing && sw.IsSettled(tw, 0.3) && sh.IsSettled(th, 0.3) && scroll.IsSettled(scrollTo, 0.3) && !view.Animating;
             if (settled)
             {
@@ -413,6 +413,29 @@ namespace MacDock
             g.TransformPoints(CoordinateSpace.Device, CoordinateSpace.World, p);
             g.Flush(FlushIntention.Sync);
             surface.BlendScaled(source, Rectangle.Round(RectangleF.FromLTRB(p[0].X, p[0].Y, p[1].X, p[1].Y)), new Rectangle(0, 0, surface.Width, surface.Height), (byte)Math.Max(0, Math.Min(255, alpha)));
+        }
+
+        // The same 1:1, for a prebuilt layer placed at "at" and cut to "clip" (drawing units).
+        public void BlitClipped(Graphics g, Surface source, PointF at, RectangleF clip, int alpha)
+        {
+            var p = new[] { at, clip.Location, new PointF(clip.Right, clip.Bottom) };
+            g.TransformPoints(CoordinateSpace.Device, CoordinateSpace.World, p);
+            g.Flush(FlushIntention.Sync);
+            surface.Blend(source, Point.Round(p[0]), Rectangle.Round(RectangleF.FromLTRB(p[1].X, p[1].Y, p[2].X, p[2].Y)), (byte)Math.Max(0, Math.Min(255, alpha)));
+        }
+
+        // Draws a view once into a throwaway picture, never shown, so the first real open does not pay for the cold start.
+        public static void Prewarm(string cardId, int startW, int startH, float scale)
+        {
+            Func<SheetView> make;
+            if (IsOpen || !views.TryGetValue(cardId, out make)) return;
+            using (var sheet = new IslandSheet(make(), startW, startH, startW, startH, scale))
+            {
+                sheet.view.Opened();
+                using (var picture = IslandCfg.NewSurface(sheet.Width, sheet.Height))
+                    for (int i = 0; i < 3; i++)
+                        using (Graphics g = picture.Begin()) sheet.PaintSheet(g);
+            }
         }
 
         Action then;

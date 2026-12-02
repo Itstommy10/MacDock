@@ -65,7 +65,7 @@ namespace MacDock
             bool listening, thinking, streaming, closed, moving = true, placed;
             float level, amp, thinkW, replyW, flash;
             double until, drawn, askedAt;  // motion runs on until "until"; the time of the last frame
-            int frames, turn;
+            int frames, turn, drawCount;
             double spent;                  // for the log: time spent in consecutive frames
             SiriVoice voice;
             // the drop's size and its corner radii, the island's width, the typing field
@@ -77,6 +77,7 @@ namespace MacDock
                 closed = true; flash = 1; StopVoice(); SearchClosed();
                 foreach (var a in apps) a.Picture.Dispose();
                 apps.Clear();
+                if (layer != null) { layer.Dispose(); layer = null; }
                 if (frames > 30) Program.Log("Siri frames: " + frames + ", average " + (spent * 1000 / frames).ToString("0.0") + " ms apart");
             }
 
@@ -192,6 +193,24 @@ namespace MacDock
                 }
             }
 
+            // The glass rim of the growing field. A rim is computed per size (~2 ms each), so while the field grows towards
+            // its resting size the four corners are cut from that one rim instead.
+            bool FieldRim(Graphics g, RectangleF r, float radius, float opacity, float s)
+            {
+                float w = layerWide, h = 130 * s;
+                if (w <= 0 || r.Width > w + 0.5f || r.Height > h + 0.5f || radius < 40 * s - 0.1f || !GlassRim.On) return GlassRim.Around(g, r, radius, opacity, s);
+                float mx = r.Left + r.Width / 2, my = r.Top + r.Height / 2;
+                for (int i = 0; i < 4; i++)
+                {
+                    bool right = (i & 1) != 0, low = (i & 2) != 0;
+                    var state = g.Save();
+                    g.SetClip(RectangleF.FromLTRB(right ? mx : r.Left - 2, low ? my : r.Top - 2, right ? r.Right + 2 : mx, low ? r.Bottom + 2 : my), CombineMode.Intersect);
+                    GlassRim.Around(g, new RectangleF(right ? r.Right - w : r.Left, low ? r.Bottom - h : r.Top, w, h), radius, opacity, s);
+                    g.Restore(state);
+                }
+                return true;
+            }
+
             static void Glow(Graphics g, float x, float y, float w, float h, Color c)
             {
                 if (c.A == 0 || w < 2 || h < 2) return;
@@ -210,7 +229,7 @@ namespace MacDock
                 Rectangle screen = TopBar.BarScreen().Bounds;
                 float us = IslandCfg.Scale, home = screen.Left + (screen.Width - (int)Math.Ceiling(CanvasW * us)) / 2 + ((CanvasW - IdleW) / 2 + IdleW / 2f) * us;
                 float cx = (home - S.Left) / us;
-                double t = clock.Elapsed.TotalSeconds, gap = t - drawn, dt = Math.Max(0.001, Math.Min(0.05, gap));
+                double t = clock.Elapsed.TotalSeconds, gap = t - drawn, dt = Math.Max(0.001, Math.Min(drawCount++ < 3 || gap > 0.1 ? 1.0 / 120 : 0.025, gap)); // a slow first frame or hitch never jumps the springs ahead
                 drawn = t;
                 if (gap > 0 && gap < 0.06) { frames++; spent += gap; }
                 float idle = S.IdleSize.Width, ih = S.IdleSize.Height;
@@ -256,13 +275,14 @@ namespace MacDock
                 // never narrower than an island that is showing media or the time
                 if (!closed && idle + 28 * s > wantW) { wantW = idle + 28 * s; if (listening || !reply && !thinking) rx = rt = rb = wantH / 2; }
                 if (closed) { wantW = idle; wantH = ih; rx = rt = rb = ih / 2; } // lands on the island
-                double stiff = closed ? 24 : 15, damp = closed ? 1.0 : 0.76;
-                wide.Step(wantW, stiff, damp, dt); high.Step(wantH, stiff, closed ? 1.0 : 0.72, dt);
+                double stiff = closed ? 34 : 24;
+                wide.Step(wantW, stiff, 1.0, dt); high.Step(wantH, stiff, 1.0, dt); // critically damped: no bounce
                 round.Step(rx, stiff, 1.0, dt); upper.Step(rt, stiff, 1.0, dt); lower.Step(rb, stiff, 1.0, dt);
-                cap.Step(closed ? idle : Math.Max(idle, 104 * s), 18, closed ? 1.0 : 0.8, dt);
+                cap.Step(closed ? idle : Math.Max(idle, 104 * s), 28, 1.0, dt);
                 bool find = Searching;
-                field.Step(!closed && (reply || find || ready && apps.Count > 0 && t > 0.12) ? 1 : 0, 15, 0.85, dt);
+                field.Step(!closed && (reply || find || ready && apps.Count > 0 && t > 0.06) ? 1 : 0, 24, 1.0, dt);
                 float wantDeep = find ? Math.Min(ResultsHeight(s), area.Height - 90 * s - 22 * s) : 130 * s;
+                if (ready && !closed) layerWide = wantW;
                 if (!deepPlaced) { deepPlaced = true; deepness = new Spring(130 * s); }
                 deepness.Step(wantDeep, 19, 1.0, dt);
                 moving = !deepness.IsSettled(wantDeep, 0.5) || !wide.IsSettled(wantW, 0.4) || !high.IsSettled(wantH, 0.4) || flash > 0.02f || Math.Abs(thinkW - (thinking && !keep ? 1 : 0)) > 0.01f || Math.Abs(replyW - (reply ? 1 : 0)) > 0.01f;
@@ -280,7 +300,7 @@ namespace MacDock
                     using (var path = Layered.RoundedRect(entry, reply ? entry.Height / 2 - 0.5f : Math.Min(40 * s, entry.Height / 2 - 0.5f)))
                     using (var fill = new SolidBrush(Color.FromArgb((int)(240 * shownField), 6, 6, 9)))
                     using (var rim = new Pen(Color.FromArgb((int)(48 * shownField), 255, 255, 255), s))
-                    { g.FillPath(fill, path); if (!GlassRim.Around(g, entry, reply ? entry.Height / 2 : Math.Min(40 * s, entry.Height / 2), (float)shownField, s)) g.DrawPath(rim, path); }
+                    { g.FillPath(fill, path); if (!FieldRim(g, entry, reply ? entry.Height / 2 : Math.Min(40 * s, entry.Height / 2), (float)shownField, s)) g.DrawPath(rim, path); }
 
                 // a faint light spilling under the glass
                 Glow(g, cx, drop.Bottom, drop.Width * 0.9f, 34 * s, Color.FromArgb((int)(34 * orbW * grown), 190, 200, 235));
@@ -295,25 +315,12 @@ namespace MacDock
 
                     // the streak: it draws together into one bright point as thinking begins
                     float gather = 1 - thinkW, light = grown * Unit(1 - replyW * 2) * Unit(1.4f - thinkW * 1.8f);
-                    float mid0 = drop.Top + drop.Height * 0.5f, breathe = (float)Math.Sin(t * 3.1);
-                    SiriOrb.Streak(g, cx, mid0, drop.Width * 0.86f * Math.Max(0.14f, gather), (3.2f + 4.6f * amp + 0.7f * breathe) * s, (2.5f + 5.5f * amp) * s * gather, t * (listening ? 1.25 : 0.8), light * orbW + light * thinkW * 0.8f * (1 - readyW));
+                    float mid0 = drop.Top + drop.Height * 0.5f;
+                    float waveWide = drop.Width * 0.92f * Math.Max(0.2f, gather); // listening: the wave, drawing in as the dots take over
+                    SiriLight.Wave(g, new RectangleF(cx - waveWide / 2, drop.Top, waveWide, drop.Height), t, amp, light * Unit(orbW + thinkW * 0.8f * (1 - readyW)));
 
                     if (thinkW > 0.02f && replyW < 0.3f && !closed)
-                    {
-                        // the point travels to the left and opens into a turning ring of dots
-                        float go = Unit((thinkW - 0.35f) / 0.65f), x = cx, y = mid0; // the ring turns in the middle of the pill
-                        Glow(g, x, y, (34 - 8 * go) * s, (26 - 2 * go) * s, Color.FromArgb((int)(150 * thinkW), 235, 240, 255));
-                        using (var dot = new SolidBrush(Color.FromArgb((int)(255 * thinkW), 255, 255, 255)))
-                        {
-                            if (go < 0.5f) g.FillEllipse(dot, x - (9 - 8 * go) * s, y - 5.5f * s, (18 - 16 * go) * s, 11 * s);
-                            for (int i = 0; go > 0.2f && i < 6; i++)
-                            {
-                                double turn = t * 5.2 + i * Math.PI / 3;
-                                float size = (2.2f + 4.4f * i / 5f) * s * go, ring = 11.5f * s * go;
-                                g.FillEllipse(dot, x + ring * (float)Math.Cos(turn) - size / 2, y + ring * (float)Math.Sin(turn) - size / 2, size, size);
-                            }
-                        }
-                    }
+                        SiriLight.Dots(g, cx, mid0, 12 * s, t, Unit(thinkW)); // the ring turns in the middle of the pill
 
                     if (reply)
                     {
@@ -393,25 +400,43 @@ namespace MacDock
                     return;
                 }
                 if (find) { Results(g, entry, fade); return; }
-                var inner = g.Save();
-                using (var path = Layered.RoundedRect(entry, Math.Min(40 * s, entry.Height / 2 - 0.5f))) g.SetClip(path, CombineMode.Intersect);
+                // Suggestions are drawn once into a layer and blended each frame: drawn live they cost ~6 ms of every frame.
+                float px = IslandCfg.Scale, wideAt = Math.Max(1, layerWide), cell0 = wideAt * 0.22f;
+                int lw = (int)Math.Ceiling(wideAt * px), lh = (int)Math.Ceiling(128 * s * px);
+                if (apps.Count == 0) return;
+                if (layer == null || layer.Width != lw || layer.Height != lh) BuildLayer(lw, lh, wideAt, s, px);
+                float left = (float)(Math.Round((cx - wideAt / 2) * px) / px), topY = (float)(Math.Round(entry.Top * px) / px);
                 for (int i = 0; i < apps.Count; i++)
                 {
-                    Suggestion app = apps[i];
-                    float x = entry.Left + entry.Width * (0.15f + 0.2333f * i), size = 60 * s, y = entry.Top + 24 * s;
-                    var tile = new RectangleF(x - size / 2, y, size, size);
-                    var cell = new RectangleF(x - entry.Width * 0.11f, y - 8 * s, entry.Width * 0.22f, size + 40 * s);
+                    float x = left + wideAt * (0.15f + 0.2333f * i), size = 60 * s, y = topY + 24 * s;
+                    var cell = new RectangleF(x - cell0 / 2, y - 8 * s, cell0, size + 40 * s);
                     if (cell.Contains(S.Pointer)) S.Round(g, cell, 18 * s, IslandSheet.A(Color.FromArgb(24, 255, 255, 255), fade));
-                    using (var fadeIn = new System.Drawing.Imaging.ImageAttributes())
-                    {
-                        fadeIn.SetColorMatrix(new System.Drawing.Imaging.ColorMatrix { Matrix33 = fade / 255f });
-                        g.DrawImage(app.Picture, Rectangle.Round(tile), 0, 0, app.Picture.Width, app.Picture.Height, GraphicsUnit.Pixel, fadeIn);
-                    }
-                    S.Say(g, app.Name, S.Caption, S.White(fade), new RectangleF(cell.Left - 5 * s, tile.Bottom + 6 * s, cell.Width + 10 * s, 18 * s), StringAlignment.Center);
-                    Item open = app.App;
+                    Item open = apps[i].App;
                     S.AddHit(Rectangle.Round(cell), () => S.CloseThen(() => { DockForm dock = DockForm.Instance; if (dock != null) dock.SiriActivate(open); }));
                 }
-                g.Restore(inner);
+                S.BlitClipped(g, layer, new PointF(left, topY), entry, fade);
+            }
+
+            Surface layer;
+            float layerWide; // the width the suggestions come to rest in
+
+            void BuildLayer(int w, int h, float full, float s, float us)
+            {
+                if (layer != null) layer.Dispose();
+                layer = IslandCfg.NewSurface(w, h);
+                using (Graphics g = layer.Begin())
+                {
+                    g.ScaleTransform(us, us);
+                    g.SmoothingMode = SmoothingMode.AntiAlias;
+                    Typography.Prepare(g);
+                    g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+                    for (int i = 0; i < apps.Count; i++)
+                    {
+                        float x = full * (0.15f + 0.2333f * i), size = 60 * s, y = 24 * s, cw = full * 0.22f;
+                        g.DrawImage(apps[i].Picture, Rectangle.Round(new RectangleF(x - size / 2, y, size, size)));
+                        S.Say(g, apps[i].Name, S.Caption, S.White(255), new RectangleF(x - cw / 2 - 5 * s, y + size + 6 * s, cw + 10 * s, 18 * s), StringAlignment.Center);
+                    }
+                }
             }
 
             void Field(Graphics g, RectangleF box, Font font, int a)

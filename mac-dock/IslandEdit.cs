@@ -115,7 +115,7 @@ namespace MacDock
         {
             if (!searching) searchBack = Win32.GetForegroundWindow();
             searching = true;
-            Activate(); EditForeground(Handle); Focus();
+            TakeKeyboard();
             if (searchBlink == null)
             {
                 searchBlink = new System.Windows.Forms.Timer { Interval = 265 };
@@ -124,8 +124,29 @@ namespace MacDock
             searchBlink.Start();
         }
 
+        [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "GetWindowLongW")] static extern int SearchGetLong(IntPtr h, int i);
+        [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "SetWindowLongW")] static extern int SearchSetLong(IntPtr h, int i, int v);
+        [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "GetWindowThreadProcessId")] static extern uint SearchThread(IntPtr h, IntPtr pid);
+        [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "AttachThreadInput")] static extern bool SearchAttach(uint a, uint b, bool on);
+        [System.Runtime.InteropServices.DllImport("kernel32.dll", EntryPoint = "GetCurrentThreadId")] static extern uint SearchMyThread();
+        bool searchNoActivate;
+
+        // The island never takes focus (no-activate), so the keys went to the app behind it. While the picker's search
+        // is open the window may take the keyboard; EndSearch puts the no-activate style back.
+        void TakeKeyboard()
+        {
+            int ex = SearchGetLong(Handle, -20);
+            if ((ex & 0x08000000) != 0) { SearchSetLong(Handle, -20, ex & ~0x08000000); searchNoActivate = true; }
+            IntPtr fg = Win32.GetForegroundWindow();
+            uint other = fg == IntPtr.Zero ? 0 : SearchThread(fg, IntPtr.Zero), me = SearchMyThread();
+            bool attached = other != 0 && other != me && SearchAttach(me, other, true);
+            try { Activate(); EditForeground(Handle); Focus(); }
+            finally { if (attached) SearchAttach(me, other, false); }
+        }
+
         void EndSearch()
         {
+            if (searchNoActivate && IsHandleCreated) { SearchSetLong(Handle, -20, SearchGetLong(Handle, -20) | 0x08000000); searchNoActivate = false; }
             if (searching && searchBack != IntPtr.Zero && Win32.GetForegroundWindow() == Handle) EditForeground(searchBack);
             searching = false; query = ""; searchInput.Clear();
         }
@@ -587,7 +608,8 @@ namespace MacDock
                         using (var b = new SolidBrush(Color.FromArgb(searching ? 56 : 36, 255, 255, 255))) g.FillPath(b, path);
                         float gx0 = q.Left + 15 * Ds, gy0 = q.Top + q.Height / 2 - 1;
                         using (var pen = new Pen(dim, 1.6f * Ds)) { g.DrawEllipse(pen, gx0 - 5 * Ds, gy0 - 5 * Ds, 9 * Ds, 9 * Ds); g.DrawLine(pen, gx0 + 3 * Ds, gy0 + 3 * Ds, gx0 + 7 * Ds, gy0 + 7 * Ds); }
-                        searchInput.Draw(g, new RectangleF(q.Left + 28 * Ds, q.Top, q.Width - 40 * Ds, q.Height), bodyFont, Color.White, Color.FromArgb(10, 132, 255), Color.FromArgb(140, 255, 255, 255), "Search widgets", searching);                    }
+                        searchInput.Draw(g, new RectangleF(q.Left + 28 * Ds, q.Top, q.Width - 40 * Ds, q.Height), bodyFont, Color.White, Color.FromArgb(10, 132, 255), Color.FromArgb(140, 255, 255, 255), "Search widgets", searching);
+                    }
                     else
                     {
                         var plus = new RectangleF(full.Left + 24, full.Top + 22, GlassD, GlassD);

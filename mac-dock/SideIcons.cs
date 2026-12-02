@@ -25,7 +25,7 @@ namespace MacDock
                 case "windows": case "about": case "sys-display": case "sys-network": case "sys-privacy": case "sys-time": case "sys-files": case "island-internet": c = Blue; return true;
                 case "launchpad": case "screensaver": case "sys-apps": case "island-siri": c = Indigo; return true;
                 case "wallpaper": case "wallpaper-online": case "wallpaper-aerial": case "wallpaper-auto": case "wallpaper-location": case "wallpaper-credits": c = Cyan; return true;
-                case "widgets": case "island-widgets": case "sys-power": c = Green; return true;
+                case "widgets": case "island-widgets": case "sys-power": case "phone": c = Green; return true;
                 case "capture": case "island-gestures": case "touchpad": c = Purple; return true;
                 case "sys-notif": case "island-alerts": c = Red; return true;
                 case "sys-personal": c = Teal; return true;
@@ -141,6 +141,7 @@ namespace MacDock
                 case "island-gestures": case "touchpad": Box(g, p, -7.5f, -6, 15, 12, 2.8f); Dot(g, b, -2.6f, -1.2f, 1.6f); Dot(g, b, 2.6f, -1.2f, 1.6f); g.DrawLine(p, -7.5f, 2.6f, 7.5f, 2.6f); break;
                 case "island-siri": Box(g, p, -2.6f, -7, 5.2f, 9, 2.6f); g.DrawArc(p, -5.4f, -5.6f, 10.8f, 10, 10, 160); g.DrawLine(p, 0, 4.4f, 0, 7); break;
                 case "island-internet": case "sys-time": Globe(g, p); break;
+                case "phone": Box(g, p, -4.4f, -7.5f, 8.8f, 15, 2.4f); g.DrawLine(p, -1.4f, 4.6f, 1.4f, 4.6f); break;
                 case "island-advanced": case "advanced":
                     for (int i = -1; i <= 1; i++) g.DrawLine(p, -7, i * 4.8f, 7, i * 4.8f);
                     using (var k = new SolidBrush(Grey)) { float[] kx = { -3, 3.2f, -0.6f }; for (int i = 0; i < 3; i++) { Dot(g, k, kx[i], (i - 1) * 4.8f, 2); Ring(g, p, kx[i], (i - 1) * 4.8f, 2); } }

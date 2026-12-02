@@ -150,6 +150,7 @@ namespace MacDock
                 float tx = ir.Right + 12 * ds, hw = card.Right - pad - tx;
                 string when = n.Time.Date == DateTime.Today ? "Today, " + n.Time.ToString("h:mm tt") : n.Time.ToString("ddd d MMM, h:mm tt");
                 S.Say(g, app, S.Row, S.White(a), new RectangleF(tx, ir.Top, hw, d / 2));
+                if (!string.IsNullOrEmpty(n.PhoneName)) when += "  ·  " + Typography.Safe(n.PhoneName);
                 S.Say(g, when, S.Caption, S.Gray(a), new RectangleF(tx, ir.Top + d / 2, hw, d / 2));
 
                 var view = new RectangleF(x + pad, card.Top + head, tw, Math.Max(0, card.Height - head - pad));

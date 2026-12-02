@@ -174,10 +174,26 @@ namespace MacDock
             var thread = new Thread(Loop) { IsBackground = true, Name = "MacDock feed" };
             thread.SetApartmentState(ApartmentState.MTA);
             thread.Start();
+            PhoneLink.Apply(); // does nothing unless phone notifications are switched on
         }
+
+        // Phone notifications (PhoneLink.cs) share this list; popup is the one that just arrived, if it should show.
+        public static void PhoneChanged(NotificationInfo popup)
+        {
+            if (ui == null) return;
+            ui.Post(_ =>
+            {
+                History = PhoneLink.Merge(History);
+                if (popup != null) { Unread++; if (Arrived != null) Arrived(popup); }
+                if (Changed != null) Changed();
+            }, null);
+        }
+
+        public static void PhoneClear() { PhoneLink.ForgetAll(); PhoneChanged(null); }
 
         public static void ClearAll()
         {
+            PhoneLink.ForgetAll();
             NotificationFeed.DismissAll(); // before the poll can re-read Windows' database and bring them back
             History = new List<NotificationInfo>();
             Unread = 0;
@@ -188,7 +204,8 @@ namespace MacDock
         // Dismisses one notification (swipe). Windows' own copy is left alone: its ids differ from the listener's.
         public static void Remove(NotificationInfo n)
         {
-            NotificationFeed.Dismiss(n.Id);
+            if (n.Id < 0) PhoneLink.Forget(n.Id); // phone entries live in memory only
+            else NotificationFeed.Dismiss(n.Id);
             var next = new List<NotificationInfo>(History);
             next.RemoveAll(x => x.Id == n.Id);
             History = next;
@@ -204,9 +221,10 @@ namespace MacDock
                 MediaInfo media = MediaFeed.Poll();
 
                 // Only wake the UI thread when something actually changed.
+                List<NotificationInfo> shown = History.Where(x => x.Id >= 0).ToList();
                 bool changed = added.Count > 0
-                    || all.Count != History.Count
-                    || (all.Count > 0 && History.Count > 0 && all[0].Id != History[0].Id)
+                    || all.Count != shown.Count
+                    || (all.Count > 0 && shown.Count > 0 && all[0].Id != shown[0].Id)
                     || (media == null) != (Media == null)
                     || (media != null && Media != null && (media.Title != Media.Title || media.Playing != Media.Playing || media.Art != Media.Art));
 
@@ -214,7 +232,7 @@ namespace MacDock
                 {
                     ui.Post(_ =>
                     {
-                        History = all.Where(x => !NotificationFeed.IsDismissed(x)).ToList(); // a poll in flight may predate a dismissal
+                        History = PhoneLink.Merge(all.Where(x => !NotificationFeed.IsDismissed(x))); // a poll in flight may predate a dismissal
                         Media = media;
                         foreach (NotificationInfo n in added)
                         {

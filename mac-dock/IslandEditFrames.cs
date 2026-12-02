@@ -102,6 +102,8 @@ namespace MacDock
             surface.Blend(s, new Point((int)Math.Round(x * us), (int)Math.Round(y * us)), clip, alpha);
         }
 
+        Surface editTopShown;                   // the header picture last sent to the screen
+
         // One frame of the edit view.
         void PaintEdit()
         {
@@ -117,6 +119,7 @@ namespace MacDock
             else if (editPresented.Bottom > now.Bottom) surface.Clear(Rectangle.FromLTRB(now.Left, now.Bottom, now.Right, editPresented.Bottom + 8));
             var list = Rectangle.Ceiling(new RectangleF((pill.Left + 8) * us, ListTop * us, (pill.Width - 16) * us, Math.Max(0, pill.Bottom - (gallery ? GalFoot : EditFoot - 1) - ListTop) * us));
             bool resting = fade >= 0.999f && editPresentedFade >= 0.999 && now == editPresented;
+            bool topSame;
             int cap = (int)Math.Ceiling(ShapeCap * us);
             // The sheet is only a shade off black: it switches part way through the fade, as blending it over the whole
             // panel cost a frame in every transition.
@@ -126,6 +129,7 @@ namespace MacDock
             float left = (CanvasW - TabPage) / 2f, bottomH = gallery ? GalFoot : EditFoot + EditFade;
             byte chrome = (byte)(255 * Math.Max(0.05f, fade));
             BlendAt(chromeTop, left, pill.Top, now, chrome, us);
+            topSame = chromeTop == editTopShown; editTopShown = chromeTop; // the search text and caret are up there
             var view = new RectangleF(pill.Left + 8, ListTop, pill.Width - 16, Math.Max(0, ListH));
             if (!gallery && editCards.Count > 1) PaintDots(view, pill.Right - 15, now, chrome, us);
 
@@ -175,10 +179,13 @@ namespace MacDock
                 }
             }
             BlendAt(chromeBottom, left, pill.Bottom - bottomH, now, chrome, us); // over the cards: the list fades under it
+            // The same dark glass over the live blur as the open panel; the blur follows the sheet's height. Without this the
+            // see-through alpha of the last panel frame stayed while the blur kept that panel's shape.
+            IslandGlass.Apply(this, surface, pill, Math.Min(pill.Height / 2f, IslandTheme.PanelRadius), 1, us);
             if (!noPresent)
             {
                 Rectangle dirty = editPresented.IsEmpty ? new Rectangle(0, 0, surface.Width, surface.Height) : Rectangle.Union(editPresented, now);
-                if (resting) dirty = Rectangle.Union(list, new Rectangle(now.Left, (int)((pill.Bottom - bottomH) * us), now.Width, (int)Math.Ceiling(bottomH * us)));
+                if (resting && topSame) dirty = Rectangle.Union(list, new Rectangle(now.Left, (int)((pill.Bottom - bottomH) * us), now.Width, (int)Math.Ceiling(bottomH * us)));
                 surface.Present(Handle, Left, Top, 255, dirty);
             }
             editPresented = now; editPresentedFade = fade;

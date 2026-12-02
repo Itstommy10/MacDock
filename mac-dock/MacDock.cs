@@ -168,6 +168,7 @@ namespace MacDock
             if (args.Length > 1 && args[0] == "--uninstall-cleanup") { Environment.ExitCode = UninstallFlow.Helper(args); return; }
             if (args.Length == 2 && args[0] == "--uninstall-plan") { Environment.ExitCode = UninstallFlow.PlanAll(args[1]); return; }
             if (args.Length == 2 && args[0] == "--uninstall-selftest") { Environment.ExitCode = UninstallFlow.SelfTest(args[1]); return; }
+            if (args.Length == 2 && args[0] == "--phone-selftest") { Environment.ExitCode = PhoneLink.SelfTest(args[1]); return; }
             if (args.Length == 2 && args[0] == "--uninstall-alerts") { Environment.ExitCode = UninstallFlow.Alerts(args[1]); return; }
 
             // "MacDock.exe --quit" asks the running instance to exit for good (used for rebuilds).
@@ -314,6 +315,7 @@ Typography.Configure(AppPaths.Config); Program.T("typo");
                     StageManager.Start();
                     DeskWidgets.Start();
                     SettingsForm.PrewarmSoon(9000);
+                    TaskMgr.PrewarmFonts(6000);
                     { var obT = new Timer { Interval = 2500 }; obT.Tick += (s4, e4) => { obT.Stop(); obT.Dispose(); OnboardingForm.ShowIfFirstRun(); }; obT.Start(); } // first-run tour, after the dock is up
                     foreach (int ms in new[] { 1500, 3000, 4500, 6000, 8000, 10000, 13000, 16000, 20000, 25000, 30000 }) { var st = new Timer { Interval = ms }; st.Tick += (s2, e2) => { ((Timer)s2).Stop(); MemTrim.Now(true); }; st.Start(); startupTrims.Add(st); }
                     AppDomain.CurrentDomain.UnhandledException += (s, e) => { if (!QuitRequested) Relaunch(); };
@@ -2222,8 +2224,6 @@ Program.Mark = "RebuildItems:layout"; items = list; Program.Slow("RebuildItems.A
                 string exe = MatchRunning(running, e.Target);
                 if (exe != null) pinnedApps.Add(exe); // keeps the running-only duplicate out of the dock
             }
-            string settingsExe = SettingsExe(e.Target, running);
-            if (settingsExe != null) pinnedApps.Add(settingsExe);
             list.Add(NewItem(kind, e.Target, e.Label, e, e.Section, running));
         }
 
@@ -2241,7 +2241,7 @@ Program.Mark = "RebuildItems:layout"; items = list; Program.Slow("RebuildItems.A
             // Universal lookup: a running app's window carries its own AppUserModelID, which names the Start-menu entry
             // (proper name + icon) no matter how odd the exe is called.
             List<IntPtr> win;
-            string runKey = kind == Kind.App ? MatchRunning(running, target) : SettingsExe(target, running);
+            string runKey = kind == Kind.App ? MatchRunning(running, target) : null;
             if (runKey != null && !ShellIcons.IsAppsFolderItem(target) && running.TryGetValue(runKey, out win))
             {
                 Program.Mark = "NewItem:aumid " + target;
@@ -2419,6 +2419,7 @@ Program.Mark = "RebuildItems:layout"; items = list; Program.Slow("RebuildItems.A
         static string DefaultLabel(Kind kind, string target)
         {
             if (target == UacTarget) return "User Account Control";
+            if (target == ActivityTarget) return "Activity Monitor";
             switch (kind)
             {
                 case Kind.Start: return "Start";
@@ -2544,13 +2545,6 @@ Program.Mark = "RebuildItems:layout"; items = list; Program.Slow("RebuildItems.A
                 || it.Target.IndexOf("windows.immersivecontrolpanel_", StringComparison.OrdinalIgnoreCase) >= 0);
         }
 
-        // The "ms-settings:" gear is Windows Settings: its open window belongs to that icon (running dot, no second icon).
-        static string SettingsExe(string target, Dictionary<string, List<IntPtr>> running)
-        {
-            if (!target.Equals("ms-settings:", StringComparison.OrdinalIgnoreCase)) return null;
-            return running.Keys.FirstOrDefault(k => k.EndsWith(@"\ImmersiveControlPanel\SystemSettings.exe", StringComparison.OrdinalIgnoreCase));
-        }
-
         void Activate(Item it)
         {
             Program.Mark = "Activate";
@@ -2575,6 +2569,18 @@ Program.Mark = "RebuildItems:layout"; items = list; Program.Slow("RebuildItems.A
                 bool wasOpen = preview is DownloadsFan && previewItem != null && previewItem.Key == it.Key;
                 Program.Mark = "Activate:closing-preview"; if (preview != null) preview.Close(); Program.Mark = "Activate:preview-closed";
                 if (!wasOpen) { ShowPreview(it); if (preview is DownloadsFan) ((DownloadsFan)preview).Pinned = true; }
+                return;
+            }
+            // The Settings gear is MacDock Settings: it opens the window, minimizes it when in front, else brings it back.
+            // Windows Settings is in the gear's right-click menu.
+            if (IsSettingsGear(it))
+            {
+                if (preview != null) preview.Close();
+                MissionControl.DismissForLaunch();
+                IntPtr s = SettingsForm.Window;
+                if (s == IntPtr.Zero || !NativeMethods.IsWindowVisible(s)) SettingsForm.ShowSettings();
+                else if (s == Win32.GetForegroundWindow() && !NativeMethods.IsIconic(s)) Minimize(s);
+                else FocusWindow(s); // restores it, through the genie effect when on
                 return;
             }
             // Like the Windows taskbar: clicking an app with several windows shows its previews (pick one to bring it forward).
@@ -2964,7 +2970,7 @@ Program.Mark = "RebuildItems:layout"; items = list; Program.Slow("RebuildItems.A
             else if (it != null)
             {
                 list.Add(MenuEntry.Item(ItemNames.Display(it.Target, it.Label), null, null)); // header, greyed out
-                if (IsSettingsGear(it)) list.Add(MenuEntry.Item("MacDock Settings...", null, () => { MissionControl.DismissForLaunch(); SettingsForm.ShowSettings(); }));
+                if (IsSettingsGear(it)) list.Add(MenuEntry.Item("Open Windows Settings", null, () => { try { Process.Start("ms-settings:"); } catch (Exception ex) { Program.Log(ex); } }));
 
                 if (it.Handles != null && it.Handles.Count > 0)
                 {
@@ -3379,6 +3385,7 @@ Program.Mark = "RebuildItems:layout"; items = list; Program.Slow("RebuildItems.A
 
         static Bitmap BuildIcon(Item it)
         {
+            if (it.Target == ActivityTarget) return Tile(ActivityIcon.Render(256));
             if (it.Target == UacTarget) { try { return Tile(SystemIcons.Shield.ToBitmap()); } catch { } }
             if (it.Kind == Kind.App)
             {
@@ -3903,10 +3910,10 @@ Program.Mark = "RebuildItems:layout"; items = list; Program.Slow("RebuildItems.A
                 NativeMethods.GetWindowThreadProcessId(hWnd, out pid);
                 if (pid == self)
                 {
-                    // MacDock's own windows are hidden from the dock, except the Settings window: minimizing it keeps it here.
+                    // MacDock's own windows are hidden from the dock, except Settings and Activity Monitor: minimizing keeps them here.
                     var title = new StringBuilder(64);
                     Win32.GetWindowText(hWnd, title, title.Capacity);
-                    if (title.ToString() != "MacDock Settings") return true;
+                    if (title.ToString() != "MacDock Settings" && hWnd != TaskMgr.WindowHandle) return true;
                 }
 
                 // Owned windows (dialogs, pop-ups) are not taskbar buttons unless they ask for one, like the native taskbar.
@@ -3970,6 +3977,8 @@ Program.Mark = "RebuildItems:layout"; items = list; Program.Slow("RebuildItems.A
                     }
                 }
 
+                if (hWnd == TaskMgr.WindowHandle) exe = ActivityTarget; // its own tile and icon, not MacDock's
+
                 List<IntPtr> handles;
                 if (!result.TryGetValue(exe, out handles))
                 {
@@ -3984,6 +3993,7 @@ Program.Mark = "RebuildItems:layout"; items = list; Program.Slow("RebuildItems.A
         }
 
         internal const string UacTarget = "uac:pending";
+        internal const string ActivityTarget = "macdock:activity";
         static readonly HashSet<IntPtr> UacSurfaced = new HashSet<IntPtr>();
 
         // Restores each pending UAC prompt once, which makes Windows switch to the secure desktop (what a taskbar click does).

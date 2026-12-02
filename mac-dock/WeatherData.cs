@@ -102,11 +102,33 @@ namespace MacDock
             try
             {
                 if (!WindowsAllows()) { if (SetCfg.Get("weather-win") != null) SetCfg.Set("weather-win", null, true); return false; }
-                var at = WinRt.Wait(new Windows.Devices.Geolocation.Geolocator().GetGeopositionAsync(), 15000).Coordinate.Point.Position;
-                if (NetOn) SetCfg.Set("weather-win", "Current location|" + Num(at.Latitude) + "|" + Num(at.Longitude), true);
+                var geo = new Windows.Devices.Geolocation.Geolocator { DesiredAccuracyInMeters = 500 };
+                var at = WinRt.Wait(geo.GetGeopositionAsync(), 15000).Coordinate.Point.Position;
+                if (NetOn)
+                {
+                    string name = PlaceName(at.Latitude, at.Longitude);
+                    if (name == null) { WxPlace old = Saved("weather-win"); if (old != null && old.Name != "Current location") name = old.Name; }
+                    SetCfg.Set("weather-win", (name ?? "Current location") + "|" + Num(at.Latitude) + "|" + Num(at.Longitude), true);
+                }
                 return true;
             }
             catch (Exception e) { Program.Log("Windows location: " + e.Message); return SetCfg.Get("weather-win") != null; }
+        }
+
+        // Place name for coordinates (coordinates only are sent). Null when it can't be found.
+        static string PlaceName(double lat, double lon)
+        {
+            try
+            {
+                var r = Web.Json("https://api.bigdatacloud.net/data/reverse-geocode-client?localityLanguage=en&latitude=" + Num(lat) + "&longitude=" + Num(lon));
+                foreach (string k in new[] { "city", "locality", "principalSubdivision" })
+                {
+                    string n = Convert.ToString(Field(r, k)).Replace('|', ' ').Trim();
+                    if (n.Length > 0) return n;
+                }
+            }
+            catch (Exception e) { Program.Log("Place name: " + e.Message); }
+            return null;
         }
 
         // Windows location, else the city of the public IP address. Runs on a worker thread; a failure keeps the last answer.
@@ -265,7 +287,7 @@ namespace MacDock
             var all = Web.Json("https://api.open-meteo.com/v1/forecast?" + at
                 + "&current=temperature_2m,apparent_temperature,relative_humidity_2m,is_day,weather_code,wind_speed_10m,wind_direction_10m,uv_index"
                 + "&hourly=temperature_2m,weather_code,precipitation_probability,is_day&forecast_hours=25"
-                + "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset,uv_index_max&forecast_days=7");
+                + "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset,uv_index_max&forecast_days=7&models=icon_global");
             var c = (Dictionary<string, object>)all["current"];
             var h = (Dictionary<string, object>)all["hourly"];
             var d = (Dictionary<string, object>)all["daily"];
@@ -279,6 +301,13 @@ namespace MacDock
                 DTime = Strings(d, "time"), DCode = Ints(d, "weather_code"), DMax = Doubles(d, "temperature_2m_max"), DMin = Doubles(d, "temperature_2m_min"),
                 DRain = Ints(d, "precipitation_probability_max"), Rise = Strings(d, "sunrise"), Set = Strings(d, "sunset"), DUv = Doubles(d, "uv_index_max")
             };
+            try
+            {
+                var uv = Web.Json("https://api.open-meteo.com/v1/forecast?" + at + "&current=uv_index&daily=uv_index_max&forecast_days=7");
+                w.Uv = Val(((Dictionary<string, object>)uv["current"])["uv_index"]);
+                w.DUv = Doubles((Dictionary<string, object>)uv["daily"], "uv_index_max");
+            }
+            catch (Exception e) { Program.Log("Weather UV: " + e.Message); }
             try
             {
                 var air = (Dictionary<string, object>)Web.Json("https://air-quality-api.open-meteo.com/v1/air-quality?current=us_aqi&" + at)["current"];

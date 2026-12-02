@@ -410,6 +410,7 @@ namespace MacDock
                 var body = new RectangleF(10 * sc, 40 * sc, Width - 20 * sc, Height - 50 * sc);
                 if (processes) Processes(g, body, small); else Cards(g, body, small);
             }
+            if (fx != null && rising <= 0.001f) fx.Apply(surface, 1, new Rectangle(0, 0, Width, Height));
             surface.Present(Handle, Left, Top + (int)(rising * 10 * sc), (byte)(255 * (1 - rising)));
         }
 
@@ -644,9 +645,27 @@ namespace MacDock
             }));
         }
 
+        PressFx fx;
+        PressFx Fx
+        {
+            get
+            {
+                if (fx == null)
+                {
+                    fx = new PressFx(this, p => { for (int i = hits.Count - 1; i >= 0; i--) if (hits[i].Key.Contains(p)) return hits[i].Key; return null; },
+                        () => { if (!leaving.IsRunning && !sized.IsRunning) Draw(0); }) { AlwaysHand = true };
+                    Disposed += (s, e) => fx.Dispose();
+                }
+                return fx;
+            }
+        }
+        protected override void OnMouseUp(MouseEventArgs e) { base.OnMouseUp(e); Fx.Up(); }
+        protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); Fx.Leave(); }
+
         protected override void OnMouseDown(MouseEventArgs e)
         {
             base.OnMouseDown(e);
+            if (e.Button == MouseButtons.Left) Fx.Down(e.Location);
             if (e.Button != MouseButtons.Left || leaving.IsRunning || sized.IsRunning) return;
             foreach (var h in hits.ToList())
                 if (h.Key.Contains(e.Location)) { try { h.Value(); } catch (Exception ex) { Program.Log(ex); } anim.Start(); return; }
@@ -655,6 +674,7 @@ namespace MacDock
         protected override void OnMouseMove(MouseEventArgs e)
         {
             base.OnMouseMove(e);
+            Fx.Move(e.Location);
             Cursor = hits.Any(h => h.Key.Contains(e.Location)) ? Cursors.Hand : Cursors.Default;
         }
 

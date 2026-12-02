@@ -394,6 +394,7 @@ namespace MacDock
                 using (var pen = new Pen(Dim, 3 * k)) { g.DrawLine(pen, cx - 4.5f * k, cy + 11 * k, cx - 4.5f * k, cy - 15 * k); g.DrawLine(pen, cx - 4.5f * k, cy - 15 * k, cx + 12 * k, cy - 11 * k); }
             }
             string title = m == null ? "Not playing" : m.Title, artist = m == null ? "" : m.Artist;
+            if (m != null) OpenOn(hits, art, size == 0 ? new RectangleF(14, 88, 138, 33) : size == 1 ? new RectangleF(162, 24, 170, 42) : new RectangleF(18, 230, 308, 41));
             bool playing = m != null && m.Playing;
             if (size == 0)
             {
@@ -413,6 +414,13 @@ namespace MacDock
                 T(g, artist, 13, false, Dim, 18, 253, 308, 18, StringAlignment.Center);
                 Transport(g, 172, 306, 1.15f, 72, playing, hits);
             }
+        }
+
+        // The cover and the title bring up the app that is playing.
+        static void OpenOn(List<KeyValuePair<RectangleF, Action>> hits, RectangleF art, RectangleF title)
+        {
+            hits.Add(new KeyValuePair<RectangleF, Action>(art, MediaFeed.OpenPlaying));
+            hits.Add(new KeyValuePair<RectangleF, Action>(title, MediaFeed.OpenPlaying));
         }
 
         static void Transport(Graphics g, float cx, float cy, float k, float apart, bool playing, List<KeyValuePair<RectangleF, Action>> hits)
